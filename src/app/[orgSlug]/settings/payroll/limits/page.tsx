@@ -1,5 +1,6 @@
 'use client';
 
+import { Lock, Scale } from 'lucide-react';
 import { useState } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
@@ -26,6 +27,17 @@ const asPercent = (share: string | undefined) => {
     return Number.isFinite(v) ? `${(v * 100).toFixed(2).replace(/\.00$/, '')}%` : share;
 };
 
+/** Statutory deductions: always taken first and in full, not a setting. */
+const STATUTORY = ['PAYE', 'NSSF', 'SHIF', 'Housing Levy'];
+/** Codes payroll manages itself or that are statutory: not candidates for the by-law list. */
+const NOT_LISTED = ['paye', 'nssf', 'shif', 'housing_levy', 'nita', 'loans', 'advances', 'loss_damages', 'staff_purchase'];
+
+const ORDER: { title: string; text: string }[] = [
+    { title: 'Statutory and required by law', text: 'PAYE, NSSF, SHIF, Housing Levy and the deductions marked here. Always taken in full.' },
+    { title: 'Other deductions', text: 'SACCO, union dues and the rest, within the limit on all deductions.' },
+    { title: 'Recoveries', text: 'Losses, staff purchases, advances and, last, employer loans. What does not fit waits for next month.' }
+];
+
 export default function DeductionLimitsPage() {
     const { tabs, active, onChange } = usePayrollSettingsTabs('limits');
     const limits = useDeductionLimits();
@@ -35,24 +47,20 @@ export default function DeductionLimitsPage() {
     const [edits, setEdits] = useState<{ maxShare?: string; loanShare?: string; byLaw?: string[] }>({});
 
     const own = limits.data?.own;
+    const platform = limits.data?.platform;
     const effective = limits.data?.effective;
     const maxShare = edits.maxShare ?? own?.max_share ?? '';
     const loanShare = edits.loanShare ?? own?.loan_share ?? '';
     const byLaw = edits.byLaw ?? own?.by_law ?? null;
-    const setMaxShare = (v: string) => setEdits((e) => ({ ...e, maxShare: v }));
-    const setLoanShare = (v: string) => setEdits((e) => ({ ...e, loanShare: v }));
-    const setByLaw = (v: string[]) => setEdits((e) => ({ ...e, byLaw: v }));
+    const dirty = Object.keys(edits).length > 0;
 
-    // Opt-in deductions a company could mark as required by law; statutory ones always are.
-    const optIn = normalizeList<PayrollComponent>(deductions.data as PayrollComponent[] | undefined).results.filter(
-        (c) => c.code && !['paye', 'nssf', 'shif', 'housing_levy', 'nita', 'loans', 'advances', 'loss_damages', 'staff_purchase'].includes(c.code)
-    );
+    const optIn = normalizeList<PayrollComponent>(deductions.data as PayrollComponent[] | undefined).results.filter((c) => c.code && !NOT_LISTED.includes(c.code));
     const listInForce = byLaw ?? effective?.by_law ?? [];
     const toggle = (code: string, on: boolean) => {
         const next = new Set(listInForce);
         if (on) next.add(code);
         else next.delete(code);
-        setByLaw([...next]);
+        setEdits((e) => ({ ...e, byLaw: [...next] }));
     };
 
     const submit = () => {
@@ -63,16 +71,21 @@ export default function DeductionLimitsPage() {
         save.mutate(doc, { onSuccess: () => setEdits({}) });
     };
 
-    const source = (field: keyof DeductionLimitsDoc) => (own?.[field] !== undefined ? <Badge variant="default">Your setting</Badge> : <Badge variant="secondary">Platform default</Badge>);
+    const source = (field: keyof DeductionLimitsDoc) =>
+        own?.[field] !== undefined ? (
+            <Badge variant="default">Your setting</Badge>
+        ) : (
+            <Badge variant="secondary">Platform default</Badge>
+        );
 
     return (
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader title="Payroll Settings" subtitle="Components, loans, formulas & statutory rates" />
             <Tabs tabs={tabs} active={active} onChange={onChange} />
-            <p className="text-sm text-muted-foreground">
-                The Employment Act (Cap. 226) s.19 limits what may be deducted from wages. Statutory deductions and those another law requires come first and are always taken in full. Then the other deductions, then losses, staff purchases,
-                advances and loans, within the limits below. What the limits leave unrecovered stays on the balance and shows on the payslip as deferred.
+            <p className="max-w-4xl text-sm text-muted-foreground">
+                The Employment Act (Cap. 226) s.19 limits what may be deducted from wages. Payroll applies the limits below to every payslip; what they leave unrecovered stays on the balance and shows on the payslip as deferred.
             </p>
+
             {limits.isLoading ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>
             ) : limits.error ? (
@@ -83,39 +96,96 @@ export default function DeductionLimitsPage() {
                     </Button>
                 </div>
             ) : (
-                <div className="max-w-2xl space-y-6 rounded-xl border border-border p-4">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="All deductions, at most this share of wages" help={`In force: ${asPercent(effective?.max_share)}. A decimal (0.6667) or a ratio (2/3); empty follows the platform.`}>
-                            <div className="flex items-center gap-2">
-                                <Input value={maxShare} placeholder={limits.data?.platform.max_share ?? '2/3'} onChange={(e) => setMaxShare(e.target.value)} />
-                                {source('max_share')}
-                            </div>
-                        </Field>
-                        <Field label="Employer loan, at most this share of what is left" help={`In force: ${asPercent(effective?.loan_share)}. Empty follows the platform.`}>
-                            <div className="flex items-center gap-2">
-                                <Input value={loanShare} placeholder={limits.data?.platform.loan_share ?? '1/2'} onChange={(e) => setLoanShare(e.target.value)} />
-                                {source('loan_share')}
-                            </div>
-                        </Field>
-                    </div>
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-medium">Always taken in full (required by law)</span>
-                            {source('by_law')}
-                        </div>
-                        {optIn.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">No opt-in deductions are set up.</p>
-                        ) : (
-                            optIn.map((c) => (
-                                <div key={c.code} className="flex items-center justify-between gap-4 text-sm">
-                                    <span>{c.name ?? c.code}</span>
-                                    <Switch checked={listInForce.includes(c.code as string)} onChange={(v) => toggle(c.code as string, v)} />
+                <>
+                    <div className="grid gap-4 lg:grid-cols-3">
+                        {/* Limits: what is in force, and the organisation's own values. */}
+                        <div className="space-y-4">
+                            <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+                                <div className="flex items-center gap-2">
+                                    <Scale className="h-4 w-4 text-primary" />
+                                    <h2 className="text-sm font-semibold">Limits</h2>
                                 </div>
-                            ))
-                        )}
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="rounded-lg bg-muted/50 p-3">
+                                        <div className="text-2xl font-bold">{asPercent(effective?.max_share)}</div>
+                                        <div className="text-xs text-muted-foreground">of wages, all deductions</div>
+                                    </div>
+                                    <div className="rounded-lg bg-muted/50 p-3">
+                                        <div className="text-2xl font-bold">{asPercent(effective?.loan_share)}</div>
+                                        <div className="text-xs text-muted-foreground">of what is left, employer loans</div>
+                                    </div>
+                                </div>
+                                <Field label="All deductions" help="A decimal (0.6667) or a ratio (2/3). Empty follows the platform.">
+                                    <div className="flex items-center gap-2">
+                                        <Input value={maxShare} placeholder={platform?.max_share ?? '2/3'} onChange={(e) => setEdits((x) => ({ ...x, maxShare: e.target.value }))} />
+                                        {source('max_share')}
+                                    </div>
+                                </Field>
+                                <Field label="Employer loans" help="Share of the wages left after the other deductions.">
+                                    <div className="flex items-center gap-2">
+                                        <Input value={loanShare} placeholder={platform?.loan_share ?? '1/2'} onChange={(e) => setEdits((x) => ({ ...x, loanShare: e.target.value }))} />
+                                        {source('loan_share')}
+                                    </div>
+                                </Field>
+                            </section>
+
+                            <section className="rounded-xl border border-border bg-card p-4">
+                                <h2 className="mb-3 text-sm font-semibold">Order payroll takes deductions</h2>
+                                <ol className="space-y-3">
+                                    {ORDER.map((o, i) => (
+                                        <li key={o.title} className="flex gap-3">
+                                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span>
+                                            <div>
+                                                <div className="text-sm font-medium">{o.title}</div>
+                                                <div className="text-xs text-muted-foreground">{o.text}</div>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ol>
+                            </section>
+                        </div>
+
+                        {/* Always taken in full: statutory (fixed) and the organisation's by-law list. */}
+                        <section className="space-y-4 rounded-xl border border-border bg-card p-4 lg:col-span-2">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <h2 className="text-sm font-semibold">Always taken in full</h2>
+                                    <p className="text-xs text-muted-foreground">Deductions a law requires, such as HELB and court orders. They come first and the limits never cut them.</p>
+                                </div>
+                                {source('by_law')}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {STATUTORY.map((s) => (
+                                    <span key={s} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs">
+                                        <Lock className="h-3 w-3" />
+                                        {s}
+                                    </span>
+                                ))}
+                            </div>
+                            {optIn.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">No other deductions are set up.</p>
+                            ) : (
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                    {optIn.map((c) => {
+                                        const on = listInForce.includes(c.code as string);
+                                        return (
+                                            <div
+                                                key={c.code}
+                                                className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm transition-colors ${on ? 'border-primary/40 bg-primary/5' : 'border-border'}`}
+                                            >
+                                                <span>{c.name ?? c.code}</span>
+                                                <Switch checked={on} onChange={(v) => toggle(c.code as string, v)} />
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </section>
                     </div>
+
                     <PermissionGate permission={['hrm.payroll.manage']}>
-                        <div className="flex flex-wrap justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-card p-3">
+                            {dirty ? <span className="mr-auto text-xs text-muted-foreground">Unsaved changes</span> : null}
                             <Button
                                 variant="outline"
                                 disabled={save.isPending}
@@ -125,12 +195,12 @@ export default function DeductionLimitsPage() {
                             >
                                 Use platform defaults
                             </Button>
-                            <Button disabled={save.isPending} onClick={submit}>
+                            <Button disabled={save.isPending || !dirty} onClick={submit}>
                                 {save.isPending ? 'Saving…' : 'Save'}
                             </Button>
                         </div>
                     </PermissionGate>
-                </div>
+                </>
             )}
         </div>
     );
