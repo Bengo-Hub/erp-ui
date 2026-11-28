@@ -40,7 +40,7 @@ export function SubscriptionBanner() {
       {icon}
       <span className="flex-1 truncate">{message}</span>
       <a
-        href={`${SUBSCRIPTIONS_UI_URL}/plans?service=erp`}
+        href={`${SUBSCRIPTIONS_UI_URL}/billing`}
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1 rounded-lg bg-current/10 px-2.5 py-1 text-xs font-bold hover:bg-current/20"

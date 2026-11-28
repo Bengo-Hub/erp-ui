@@ -78,12 +78,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // stale entitlements cache, so it stays a lightweight, tag-aware nudge rather than trying
             // to resolve+name the exact plan here (this provider sits above SubscriptionContext).
             const payload = (data ?? {}) as { code?: string; service_tag?: string; error?: string };
-            const serviceTag = payload.code === 'service_not_subscribed' ? payload.service_tag : undefined;
             toast.error('Subscription required', {
                 description: payload.error || 'Your plan does not cover this action.',
                 action: {
                     label: 'Upgrade',
-                    onClick: () => window.open(`${SUBSCRIPTIONS_UI_URL}/plans?service=${serviceTag || 'erp'}`, '_blank', 'noopener')
+                    // Every upgrade goes to the billing page (owner, 2026-11-28).
+                    onClick: () => window.open(`${SUBSCRIPTIONS_UI_URL}/billing`, '_blank', 'noopener')
                 }
             });
         });
