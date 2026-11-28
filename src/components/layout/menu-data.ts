@@ -205,6 +205,7 @@ export const APP_MENU: MenuSection[] = [
                     { label: 'Housing Levy', to: '/reports/housing-levy', permissions: ['reports.view'] },
                     { label: 'Withholding Tax', to: '/reports/withholding-tax', permissions: ['reports.view'] },
                     { label: 'NSSF', to: '/reports/nssf', permissions: ['reports.view'] },
+                    { label: 'NSSF Portal Upload', to: '/reports/nssf-upload', permissions: ['reports.view'] },
                     { label: 'NHIF (SHA)', to: '/reports/nhif', permissions: ['reports.view'] },
                     { label: 'NITA', to: '/reports/nita', permissions: ['reports.view'] }
                 ]

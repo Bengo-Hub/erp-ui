@@ -246,6 +246,26 @@ const PAYROLL_REPORTS: ReportConfig[] = [
         ]
     },
     {
+        key: 'nssf-upload',
+        title: 'NSSF Portal Upload',
+        description: 'The bulk upload file for the NSSF employer portal: pay per employee; NSSF works out the tiers. Export as CSV.',
+        path: 'nssf-upload',
+        exportType: 'nssf-upload',
+        filters: ['year', 'month', 'department'],
+        required: ['year', 'month'],
+        columns: [
+            { field: 'PAYROLL NUMBER', header: 'Payroll No' },
+            { field: 'SURNAME', header: 'Surname' },
+            { field: 'OTHER NAMES', header: 'Other Names' },
+            { field: 'ID NO', header: 'ID No' },
+            { field: 'KRA PIN', header: 'KRA PIN' },
+            { field: 'NSSF NO', header: 'NSSF No' },
+            { field: 'GROSS PAY', header: 'Gross Pay', money: true },
+            { field: 'VOLUNTARY', header: 'Voluntary', money: true }
+        ],
+        summary: [{ label: 'Total Gross Pay', field: 'GROSS PAY', money: true }]
+    },
+    {
         key: 'housing-levy',
         title: 'Affordable Housing Levy',
         description: 'Monthly Housing Levy: 1.5% employee matched by 1.5% employer.',
