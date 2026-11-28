@@ -273,10 +273,11 @@ export const useDeletePlatformHoliday = platformHolidays.useRemove;
 export function useSetHolidayActive() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, active }: { id: number | string; active: boolean }) => leaveApi.holidays.setActive(id, active),
+        mutationFn: ({ id, active, everyYear = false }: { id: number | string; active: boolean; everyYear?: boolean }) =>
+            leaveApi.holidays.setActive(id, active, everyYear),
         onSuccess: (_r, v) => {
             qc.invalidateQueries({ queryKey: ['public-holidays'] });
-            toast.success(v.active ? 'Holiday switched on' : 'Holiday switched off');
+            toast.success(v.active ? 'Holiday switched on' : v.everyYear ? 'Holiday switched off for every year' : 'Holiday switched off for this date');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to switch the holiday'))
     });

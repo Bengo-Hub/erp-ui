@@ -169,6 +169,10 @@ export interface PublicHoliday {
     inherited?: boolean;
     /** Whether the holiday applies to this organisation (false: switched off). */
     active?: boolean;
+    /** The calendar rule of a platform holiday (labour_day, ...); empty for one added by hand. */
+    key?: string;
+    /** Switched off for every year by its rule, not only for this date. */
+    off_every_year?: boolean;
     [key: string]: unknown;
 }
 
@@ -179,7 +183,8 @@ export const leaveApi = {
         create: (data: Partial<PublicHoliday>) => apiClient.post<PublicHoliday>(`${LEAVE}/holidays/`, data),
         update: (id: number | string, data: Partial<PublicHoliday>) => apiClient.put<PublicHoliday>(`${LEAVE}/holidays/${id}/`, data),
         remove: (id: number | string) => apiClient.delete<void>(`${LEAVE}/holidays/${id}/`),
-        setActive: (id: number | string, active: boolean) => apiClient.put<PublicHoliday>(`${LEAVE}/holidays/${id}/active`, { active })
+        setActive: (id: number | string, active: boolean, everyYear = false) =>
+            apiClient.put<PublicHoliday>(`${LEAVE}/holidays/${id}/active`, { active, every_year: everyYear })
     },
     // The platform's national calendar itself (platform owner only; the API answers anyone else
     // with their own organisation's list).

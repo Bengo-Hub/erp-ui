@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { PermissionGate } from '@/components/auth/permission-gate';
 import { CrudManager, type CrudFieldDef } from '@/components/crud/crud-manager';
 import { InheritedBadge } from '@/components/settings/inherited-badge';
+import { Button } from '@/components/ui/base';
 import { type Column } from '@/components/ui/data-table';
+import { Dialog } from '@/components/ui/dialog';
 import { Select, Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { useDeletePlatformHoliday, useDeletePublicHoliday, usePlatformHolidays, usePublicHolidays, useSavePlatformHoliday, useSavePublicHoliday, useSetHolidayActive } from '@/hooks/use-leave';
@@ -68,6 +70,11 @@ export function PublicHolidaysManager({ platform = false }: { platform?: boolean
     const save = hooks.useSave();
     const del = hooks.useRemove();
     const setActive = useSetHolidayActive();
+    const [asking, setAsking] = useState<PublicHoliday | null>(null);
+    const switchOff = (everyYear: boolean) => {
+        if (asking) setActive.mutate({ id: asking.id, active: false, everyYear });
+        setAsking(null);
+    };
     const { results: rows, count } = normalizeList<PublicHoliday>(data);
     const copy = platform ? COPY.platform : COPY.organisation;
 
@@ -91,8 +98,21 @@ export function PublicHolidaysManager({ platform = false }: { platform?: boolean
             header: 'Observed',
             cell: (h) =>
                 h.inherited ? (
-                    <PermissionGate permission="hrm.leave.manage" fallback={h.active === false ? 'Switched off' : 'Yes'}>
-                        <Switch id={`holiday-${h.id}`} checked={h.active !== false} disabled={setActive.isPending} onChange={(next) => setActive.mutate({ id: h.id, active: next })} />
+                    <PermissionGate permission="hrm.leave.manage" fallback={h.active === false ? (h.off_every_year ? 'Off every year' : 'Switched off') : 'Yes'}>
+                        <div className="flex items-center gap-2">
+                            <Switch
+                                id={`holiday-${h.id}`}
+                                checked={h.active !== false}
+                                disabled={setActive.isPending}
+                                onChange={(next) => {
+                                    // A holiday with a yearly rule asks whether it is off for this
+                                    // date or every year; one added by hand is off for its date.
+                                    if (!next && h.key) setAsking(h);
+                                    else setActive.mutate({ id: h.id, active: next });
+                                }}
+                            />
+                            {h.off_every_year ? <span className="text-xs text-muted-foreground">Every year</span> : null}
+                        </div>
                     </PermissionGate>
                 ) : (
                     'Yes'
@@ -161,6 +181,25 @@ export function PublicHolidaysManager({ platform = false }: { platform?: boolean
                 deleting={del.isPending}
                 pagination={{ page, pageSize: PAGE_SIZE, total: count, onPageChange: setPage }}
             />
+            <Dialog
+                open={asking !== null}
+                onClose={() => setAsking(null)}
+                title={asking ? `Switch off ${asking.name.replace(/\s*\(observed\)$/i, '')}` : ''}
+                description="Your organisation works on this holiday. Switch it off for this date only, or for every year, including years added later. Switching any of its dates on again turns it back on."
+                footer={
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button variant="ghost" onClick={() => setAsking(null)}>
+                            Cancel
+                        </Button>
+                        <Button variant="outline" onClick={() => switchOff(false)}>
+                            {asking ? `${formatDate(asking.date)} only` : 'This date only'}
+                        </Button>
+                        <Button onClick={() => switchOff(true)}>Every year</Button>
+                    </div>
+                }
+            >
+                {null}
+            </Dialog>
         </div>
     );
 }
