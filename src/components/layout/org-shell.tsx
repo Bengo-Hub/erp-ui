@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams, usePathname } from 'next/navigation';
 
-import { AppSidebar } from '@/components/layout/app-sidebar';
+import { AppSidebar, SIDEBAR_ID } from '@/components/layout/app-sidebar';
 import { AppTopbar } from '@/components/layout/app-topbar';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { Footer } from '@/components/footer';
@@ -78,9 +78,9 @@ export function OrgShell({ children }: { children: ReactNode }) {
                             Skip to content
                         </a>
                         <div className="flex h-screen overflow-hidden bg-background">
-                            <AppSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+                            <AppSidebar open={sidebarOpen} onOpenChange={setSidebarOpen} />
                             <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-                                <AppTopbar onMenuClick={() => setSidebarOpen(true)} />
+                                <AppTopbar menuControls={SIDEBAR_ID} onMenuClick={() => setSidebarOpen(true)} />
                                 <SubscriptionBanner />
                                 <VerifyEmailPrompt />
                                 <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto bg-accent/5 flex flex-col">

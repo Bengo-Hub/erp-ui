@@ -34,7 +34,7 @@ const SERVICE_URLS: Partial<Record<ServiceKey, string>> = {
     mail: process.env.NEXT_PUBLIC_MAIL_UI_URL ?? 'https://webmail.codevertexafrica.com'
 };
 
-export function AppTopbar({ onMenuClick }: { onMenuClick?: () => void }) {
+export function AppTopbar({ onMenuClick, menuControls }: { onMenuClick?: () => void; menuControls?: string }) {
     const params = useParams();
     const pathname = usePathname() || '';
     const orgSlug = (params?.orgSlug as string) || 'codevertex';
@@ -65,7 +65,7 @@ export function AppTopbar({ onMenuClick }: { onMenuClick?: () => void }) {
     return (
         <header className="sticky top-0 z-30 h-16 border-b border-border bg-background/80 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between">
             <div className="flex items-center gap-3 flex-1 min-w-0">
-                <button type="button" onClick={onMenuClick} className="md:hidden inline-flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted" aria-label="Open menu">
+                <button type="button" onClick={onMenuClick} className="lg:hidden inline-flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted" aria-label="Open menu" aria-controls={menuControls}>
                     <Menu className="h-5 w-5" />
                 </button>
                 {/* The title keeps its width (capped) and the filters shrink first: at tablet width the
