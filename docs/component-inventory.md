@@ -125,10 +125,12 @@ Reference-data CRUD screens share `components/crud/crud-manager.tsx` + `useCrudR
 
 | Route | File |
 |---|---|
-| `/{orgSlug}/platform` | `platform/page.tsx` (platform overview) |
-| `/{orgSlug}/platform/tenants` | `platform/tenants/page.tsx` |
+| `/{orgSlug}/platform` | `platform/page.tsx` (redirects to holidays) |
+| `/{orgSlug}/platform/holidays` | `platform/holidays/page.tsx` (national holiday calendar) |
 
-Rendered only for platform owners (or the `codevertex` slug).
+Rendered only for platform owners (or the `codevertex` slug). I removed the Tenants and Platform
+Overview stubs on 29 November 2026: tenants are managed in SSO and switched from the top bar, so
+the ERP needs no tenant page of its own.
 
 ---
 
