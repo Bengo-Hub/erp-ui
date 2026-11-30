@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import { Toaster } from 'sonner';
 
 import { PwaUpdateBanner } from '@/components/pwa/update-banner';
+import { CHUNK_RELOAD_SCRIPT } from '@/lib/chunk-reload';
 import { ThemeProvider } from '@/providers/theme-provider';
 import '@bengo-hub/shared-ui-lib/contact/style.css';
 import './globals.css';
@@ -35,6 +36,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
     return (
         <html lang="en" suppressHydrationWarning>
+            <head>
+                {/* Before any chunk loads: a page from another build reloads once instead of breaking. */}
+                <script dangerouslySetInnerHTML={{ __html: CHUNK_RELOAD_SCRIPT }} />
+            </head>
             <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
                 <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
                     {children}
