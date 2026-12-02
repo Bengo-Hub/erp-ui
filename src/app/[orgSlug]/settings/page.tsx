@@ -24,6 +24,17 @@ const employerFields: SettingsFieldDef[] = [
   { name: "shif_employer_no", label: "SHIF employer number" },
   { name: "postal_address", label: "Postal address" },
   { name: "physical_address", label: "Physical address" },
+  {
+    // Drives the remuneration clause of the default director and shareholder contract terms.
+    name: "officer_remuneration_policy",
+    label: "Director and shareholder pay policy",
+    type: "select",
+    span2: true,
+    options: [
+      { value: "flexible", label: "Flexible (fees, salary and/or dividends)" },
+      { value: "dividends_and_bonus", label: "Dividends at financial year end + board-discretion bonuses" },
+    ],
+  },
 ];
 
 function ProfileRow({ label, value }: { label: string; value?: string }) {

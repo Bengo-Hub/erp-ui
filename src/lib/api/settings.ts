@@ -39,6 +39,8 @@ export interface BusinessSettings {
   timezone?: string;
   date_format?: string;
   time_format?: string;
+  /** How directors and shareholders are paid; drives their default contract terms. */
+  officer_remuneration_policy?: "flexible" | "dividends_and_bonus";
   [key: string]: unknown;
 }
 
