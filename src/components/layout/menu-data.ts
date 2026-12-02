@@ -1,21 +1,4 @@
-import {
-    Banknote,
-    Briefcase,
-    Building2,
-    CalendarClock,
-    ClipboardList,
-    Clock,
-    Fingerprint,
-    FileBarChart,
-    GraduationCap,
-    LayoutDashboard,
-    Receipt,
-    Settings,
-    Star,
-    UserCog,
-    Users,
-    type LucideIcon
-} from 'lucide-react';
+import { Banknote, Briefcase, Building2, CalendarClock, ClipboardList, Clock, Fingerprint, FileBarChart, FileText, GraduationCap, LayoutDashboard, Receipt, Settings, Star, UserCog, Users, type LucideIcon } from 'lucide-react';
 
 import { EXTERNAL_SERVICES } from '@/config/external-services';
 
@@ -284,6 +267,7 @@ export const APP_MENU: MenuSection[] = [
                     { label: 'Currency & Time', to: '/settings/currency-time', permissions: ['business.manage'] },
                     { label: 'Document Numbering', to: '/settings/document-numbering', permissions: ['business.manage'] },
                     { label: 'Branding', to: '/settings/branding', permissions: ['business.manage'] },
+                    { label: 'Documents & Pay Policy', to: '/settings/documents', permissions: ['business.manage', 'business.view'] },
                     { label: 'Approval Workflows', to: '/settings/approvals', permissions: ['approvals.manage', 'approvals.view'] }
                 ]
             }
@@ -293,5 +277,6 @@ export const APP_MENU: MenuSection[] = [
 
 /** Platform-admin section — only rendered for platform owners. */
 export const PLATFORM_MENU: MenuLink[] = [
-    { label: 'Platform Holidays', to: '/platform/holidays', icon: CalendarClock }
+    { label: 'Platform Holidays', to: '/platform/holidays', icon: CalendarClock },
+    { label: 'Platform Documents', to: '/platform/documents', icon: FileText }
 ];

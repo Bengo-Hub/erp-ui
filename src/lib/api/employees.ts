@@ -299,7 +299,9 @@ export const employeesApi = {
         apiClient.put<ContractTermsResponse>(`${EMP}/employees/${employeeId}/contract/terms`, {
             terms_html: termsHtml
         }),
-    getContractPdf: (employeeId: number | string, fileName = `contract_${employeeId}.pdf`) => apiClient.getBlob(`${EMP}/employees/${employeeId}/contract/pdf`, fileName),
+    getContractPdf: (employeeId: number | string, fileName = `contract_${employeeId}.pdf`, type?: string) => apiClient.getBlob(`${EMP}/employees/${employeeId}/contract/pdf`, fileName, type ? { type } : undefined),
+    /** The contract as a PDF or Word file, rendered like the PDF preview. */
+    downloadContract: (employeeId: number | string, format: 'pdf' | 'docx', type?: string) => apiClient.getBlob(`${EMP}/employees/${employeeId}/contract/download`, `contract_${employeeId}.${format}`, { format, ...(type ? { type } : {}) }),
     /** Renders + stores the contract as an employee document. */
     generateContract: (employeeId: number | string) => apiClient.post<EmployeeDocument>(`${EMP}/employees/${employeeId}/contract/generate`, {})
 };
