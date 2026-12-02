@@ -142,7 +142,10 @@ ERP-UI is an **SSO client only** — the auth-service is the sole OAuth handler.
   categories cover **HR/Ops only** (no FINANCE/CRM/POS dead categories from the monolith).
 - `components/auth/permission-gate.tsx` — declarative component gate around buttons/sections.
 - Menu visibility is permission-filtered in `app-sidebar.tsx` via the `permissions[]` on each
-  `menu-data` link; superusers / platform owners see all.
+  `menu-data` link; superusers / platform owners see all. Until hydration is done the sidebar shows the
+  shared skeleton with no profile (`useHydrated`). The auth store restores the profile from localStorage
+  before hydration while the server renders signed out, so rendering the groups at once made the server HTML
+  and the first client render disagree, and groups showed twice (2026-12-03).
 
 ---
 
