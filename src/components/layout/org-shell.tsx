@@ -10,6 +10,7 @@ import { Footer } from '@/components/footer';
 import { PWARegistration } from '@/components/pwa-registration';
 import { SubscriptionBanner } from '@/components/subscription/subscription-banner';
 import { VerifyEmailPrompt } from '@/components/auth/VerifyEmailPrompt';
+import { ApproverSignaturePrompt } from '@/components/signature/approver-signature-prompt';
 import { AuthProvider } from '@/providers/auth-provider';
 import { BrandingProvider } from '@/providers/branding-provider';
 import { QueryProvider } from '@/providers/query-provider';
@@ -83,6 +84,7 @@ export function OrgShell({ children }: { children: ReactNode }) {
                                 <AppTopbar menuControls={SIDEBAR_ID} onMenuClick={() => setSidebarOpen(true)} />
                                 <SubscriptionBanner />
                                 <VerifyEmailPrompt />
+                                <ApproverSignaturePrompt />
                                 <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto bg-accent/5 flex flex-col">
                                     <Breadcrumb />
                                     {/* Whole-module gate: a tenant whose plan doesn't cover "erp" (e.g. a Basic-tier

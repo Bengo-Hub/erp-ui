@@ -4,6 +4,7 @@ import { CheckCircle2, ClipboardCheck, Send, Undo2, XCircle } from 'lucide-react
 import { useState } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
+import { ApproveSignatureDialog } from '@/components/signature/approve-signature-dialog';
 import { Badge, Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { disburseStop, useDecidePayrollRun, useDisbursePayroll, usePayrollRunStatus, useReversePayroll, useSubmitPayrollApproval } from '@/hooks/use-payroll';
@@ -151,8 +152,17 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
             )}
             {!st.can_submit && !awaitingDecision && !st.can_disburse && st.paid === st.payslips && <p className="text-center text-sm text-muted-foreground">Every payslip in this run is paid.</p>}
 
+            <ApproveSignatureDialog
+                open={pending === 'approve'}
+                title={CONFIRM.approve.title}
+                description={CONFIRM.approve.body}
+                confirmLabel={CONFIRM.approve.label}
+                loading={busy}
+                onCancel={() => setPending(null)}
+                onConfirm={run}
+            />
             <ConfirmDialog
-                open={!!pending}
+                open={!!pending && pending !== 'approve'}
                 title={pending ? CONFIRM[pending].title : ''}
                 description={pending ? CONFIRM[pending].body : ''}
                 confirmLabel={pending ? CONFIRM[pending].label : ''}

@@ -45,6 +45,7 @@ report-filter key) — see [`gaps-and-bugs.md`](./gaps-and-bugs.md).
 |---|---|---|---|
 | **erp-api** | `NEXT_PUBLIC_API_URL` + `/api/v1` | Bearer JWT (SSO) + tenant headers | All HRM/payroll/leave/users/settings data |
 | **auth-api (SSO)** | `NEXT_PUBLIC_SSO_URL` / `NEXT_PUBLIC_AUTH_URL` | OIDC PKCE; public `by-slug` endpoints | Login, token, `/auth/me`, branding, outlets |
+| **auth-api (signature)** | `NEXT_PUBLIC_AUTH_API_URL`, else `NEXT_PUBLIC_SSO_URL` | user bearer token | the user's saved signature: `GET/PUT/DELETE /api/v1/auth/me/signature`, `GET .../image`, through `@bengo-hub/shared-ui-lib/signature` |
 | **subscriptions-api** | `NEXT_PUBLIC_SUBSCRIPTIONS_API_URL` | Bearer + tenant headers | Plan/feature/limit gating (mutations-only) |
 | **External UIs** | per-service `NEXT_PUBLIC_*_UI_URL` | n/a (new tab) | Cross-domain navigation only |
 

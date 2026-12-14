@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { Button } from "@/components/ui/base";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ApproveSignatureDialog } from "@/components/signature/approve-signature-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Textarea } from "@/components/ui/form";
 import { IconButton } from "@/components/ui/tooltip";
@@ -26,7 +26,8 @@ interface ApprovalActionsProps {
 
 /**
  * Reusable approve / reject control used across leave, timesheet, appraisal and
- * performance-review workflows. Approve is confirmed; reject collects a reason.
+ * performance-review workflows. Approve is confirmed with the approver's saved signature (asked
+ * for once when they have none); reject collects a reason.
  * Both are gated behind PermissionGate.
  */
 export function ApprovalActions({
@@ -70,7 +71,7 @@ export function ApprovalActions({
         )}
       </div>
 
-      <ConfirmDialog
+      <ApproveSignatureDialog
         open={confirmApprove}
         title={`${approveLabel}?`}
         description="This action will move the record forward in its workflow."

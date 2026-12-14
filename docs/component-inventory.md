@@ -142,6 +142,7 @@ the ERP needs no tenant page of its own.
 | Auth | `auth/{auth-guard,callback-handler,permission-gate}` |
 | Outlet / tenant | `outlet/{outlet-filter,tenant-filter}` |
 | Subscription | `subscription/{subscription-banner,subscription-gate}` |
+| Signatures | `signature/{approve-signature-dialog,my-signature-card,approver-signature-prompt}` + `hooks/use-signature-api` (on `@bengo-hub/shared-ui-lib/signature`) |
 | UI primitives | `ui/{base,form,dialog,confirm-dialog,data-table,page-header,tabs,states,stepper,search-input}` (on `@bengo-hub/shared-ui-lib`) |
 | CRUD | `crud/crud-manager` + `hooks/use-crud-resource` |
 | Reports | `reports/{report-runner,report-filters}` |

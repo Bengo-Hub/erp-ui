@@ -2,6 +2,10 @@
 
 **Last updated:** 2026-10-16. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
 
+## Done (approver signatures, 2026-12-14)
+
+- Every approve dialog (`ApprovalActions` for leave, timesheets, appraisals, reviews, regularisations and overtime; the payroll run; consultant vouchers) carries the approver's signature. Someone with a saved signature sees it with "will be attached"; someone without one can draw or upload it, and it is saved to their Codevertex account in auth-api before the approval is sent, because erp-api reads it from there and keeps its own fixed copy. Signing is never required. The ESS home has a "My signature" card to replace or delete it, and approvers are asked once (`SignatureRequestPrompt`, only for users holding an approval permission). All of it uses `@bengo-hub/shared-ui-lib/signature` v0.1.166; ERP keeps no copy in the browser.
+
 ## Done (budgets plan and 2026-10-15)
 
 - HRM and executive dashboards from erp-api `/reports/hrm-analytics` (headcount, hires and exits, turnover, expiring contracts, payroll trend, overtime, leave liability); the mislabelled `new_hires` and `expiring_contracts` fields are fixed. Commits `7d46378`, `6ffac85`.

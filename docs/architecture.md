@@ -147,6 +147,17 @@ ERP-UI is an **SSO client only** — the auth-service is the sole OAuth handler.
   before hydration while the server renders signed out, so rendering the groups at once made the server HTML
   and the first client render disagree, and groups showed twice (2026-12-03).
 
+### Approver signatures (2026-12-14)
+
+Each user has one signature, kept by auth-api and shared by every Codevertex app. I never store it
+in ERP. `hooks/use-signature-api.ts` gives the shared components the auth-api base and the current
+access token. `components/signature/approve-signature-dialog.tsx` replaces the plain approve confirm:
+it shows the saved signature with a note that it will be attached, or the pad when there is none,
+and saves a new signature to auth-api before calling the approve endpoint. erp-api then reads it from
+auth-api and keeps its own fixed copy for the PDFs. An approver can still approve without signing.
+`approver-signature-prompt.tsx` (mounted in `org-shell`) asks once, only for users holding an
+approval permission; `my-signature-card.tsx` on the ESS home manages it.
+
 ---
 
 ## 5. Branding + manifest

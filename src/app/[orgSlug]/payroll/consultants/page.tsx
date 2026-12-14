@@ -6,6 +6,7 @@ import { Mail, Percent, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { PermissionGate } from "@/components/auth/permission-gate";
+import { ApproveSignatureDialog } from "@/components/signature/approve-signature-dialog";
 import { Button, Card } from "@/components/ui/base";
 import { Combobox } from "@/components/ui/combobox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -53,6 +54,8 @@ export default function ConsultantsPage() {
   const [form, setForm] = useState({ ...emptyForm });
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [deleteId, setDeleteId] = useState<string | number | null>(null);
+  // Voucher waiting for the approve dialog (signs with the approver's saved signature).
+  const [approveTarget, setApproveTarget] = useState<ConsultantVoucher | null>(null);
 
   const employees = useEmployeeOptions();
   const projects = useProjectOptions();
@@ -112,7 +115,7 @@ export default function ConsultantsPage() {
         selected,
         onToggleSelect: (id) => setSelected((s) => ({ ...s, [id]: !s[id] })),
         onPreview: previewVoucher,
-        onApprove: (v) => approve.mutate(v.id),
+        onApprove: (v) => setApproveTarget(v),
         approvePending: approve.isPending,
         onDelete: (v) => setDeleteId(v.id),
       }),
@@ -265,6 +268,19 @@ export default function ConsultantsPage() {
         onConfirm={() => {
           if (deleteId == null) return;
           del.mutate(deleteId, { onSuccess: () => setDeleteId(null) });
+        }}
+      />
+
+      <ApproveSignatureDialog
+        open={approveTarget != null}
+        title="Approve and pay this voucher?"
+        description="Approving posts the voucher and sends the net amount to the consultant through Treasury."
+        confirmLabel="Approve"
+        loading={approve.isPending}
+        onCancel={() => setApproveTarget(null)}
+        onConfirm={() => {
+          if (!approveTarget) return;
+          approve.mutate(approveTarget.id, { onSettled: () => setApproveTarget(null) });
         }}
       />
 

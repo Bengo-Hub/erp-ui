@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
 import { ClockInCard } from '@/components/ess/clock-in-card';
+import { MySignatureCard } from '@/components/signature/my-signature-card';
 import { Card } from '@/components/ui/base';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatTile } from '@/components/ui/stat-tile';
@@ -86,6 +87,8 @@ export default function EssDashboardPage() {
                     })}
                 </div>
             </div>
+
+            <MySignatureCard />
         </div>
     );
 }
