@@ -34,6 +34,9 @@ const SERVICE_URLS: Partial<Record<ServiceKey, string>> = {
     mail: process.env.NEXT_PUBLIC_MAIL_UI_URL ?? 'https://webmail.codevertexafrica.com'
 };
 
+const AUTH_API_URL =
+    process.env.NEXT_PUBLIC_AUTH_API_URL || process.env.NEXT_PUBLIC_SSO_URL || 'https://sso.codevertexafrica.com';
+
 export function AppTopbar({ onMenuClick, menuControls }: { onMenuClick?: () => void; menuControls?: string }) {
     const params = useParams();
     const pathname = usePathname() || '';
@@ -43,6 +46,7 @@ export function AppTopbar({ onMenuClick, menuControls }: { onMenuClick?: () => v
     const isPlatformRoute = /\/platform(\/|$)/.test(pathname);
     const user = useAuthStore((s) => s.user);
     const logout = useAuthStore((s) => s.logout);
+    const redirectToSSO = useAuthStore((s) => s.redirectToSSO);
     const { getServiceTitle } = useBranding();
     const [profileOpen, setProfileOpen] = useState(false);
 
@@ -110,6 +114,16 @@ export function AppTopbar({ onMenuClick, menuControls }: { onMenuClick?: () => v
                             onSignOut={() => {
                                 setProfileOpen(false);
                                 logout();
+                            }}
+                            // Listed only when two or more of the person's organisations use ERP and they
+                            // own or administer them; switching signs in again for that organisation.
+                            orgSwitcher={{
+                                authApiBase: AUTH_API_URL,
+                                getAccessToken: () => useAuthStore.getState().session?.accessToken,
+                                service: 'erp',
+                                currentSlug: orgSlug,
+                                userKey: (user as any)?.id ?? user?.email ?? null,
+                                onSwitch: (slug: string) => void redirectToSSO(slug, `/${slug}`)
                             }}
                         >
                             <div className="flex flex-col gap-3">
