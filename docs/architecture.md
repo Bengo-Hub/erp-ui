@@ -164,6 +164,8 @@ approval permission; `my-signature-card.tsx` on the ESS home manages it.
 
 - `src/hooks/use-org-branding.ts` + `providers/branding-provider.tsx` fetch
   `GET ${AUTH_URL}/api/v1/tenants/by-slug/{slug}` (public) and apply brand CSS vars + logo/title.
+  An outlet with its own logo, colours or name shows them while it is the one picked (`useOutletBrand`
+  from shared-ui-lib). Payslips and ERP documents keep the tenant's: the employer is the company.
 - `[orgSlug]/layout.tsx` `generateMetadata` returns title/icons/theme-color **server-side**;
   `[orgSlug]/manifest.webmanifest/route.ts` serves the **per-tenant PWA manifest** server-side
   (fixes the per-tenant install fallback bug). No in-app branding editor — deep-links to auth-ui.

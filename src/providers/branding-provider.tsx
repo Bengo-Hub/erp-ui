@@ -4,8 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import { createContext, ReactNode, useContext, useEffect, useMemo } from "react";
 
-import { fetchTenantBySlug, type TenantBrand } from "@/lib/api/tenant";
+import { AUTH_API_URL, fetchTenantBySlug, type TenantBrand } from "@/lib/api/tenant";
+import { useAuthStore } from "@/store/auth";
+import { useOutletFilterStore } from "@/store/outlet-filter";
 import { serviceAppName } from "@bengo-hub/shared-ui-lib/branding";
+import { useOutletBrand } from "@bengo-hub/shared-ui-lib/tenant";
 
 /** This app's key in tenant metadata service_branding (same key as the app-switcher registry). */
 export const ERP_SERVICE_KEY = "erp";
@@ -62,11 +65,16 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     enabled: !!slug,
   });
 
-  const effectiveBrand = useMemo<TenantBrand>(() => {
+  const tenantBrand = useMemo<TenantBrand>(() => {
     if (tenant) return tenant;
     if (!isLoading && slug) return { ...DEFAULT_BRAND, slug, name: slug, orgName: slug };
     return DEFAULT_BRAND;
   }, [tenant, isLoading, slug]);
+  // An outlet with its own logo or colours shows them: the one picked, or the one a person who
+  // cannot pick belongs to (the same rule as the X-Outlet-ID header).
+  const picked = useOutletFilterStore((s) => s.selectedOutlet?.id);
+  const home = useAuthStore((s) => (s.user?.isHqUser ? null : s.user?.outletId));
+  const effectiveBrand = useOutletBrand(tenantBrand, { slug, outletId: picked ?? home, authApiBase: AUTH_API_URL });
 
   // Apply brand colours as CSS vars driving the Tailwind semantic tokens.
   useEffect(() => {
