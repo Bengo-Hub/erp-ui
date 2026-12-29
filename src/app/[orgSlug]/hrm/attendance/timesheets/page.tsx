@@ -128,19 +128,22 @@ export default function TimesheetsPage() {
             />
 
             <Card>
-                <div className="border-b border-border px-4 pt-2">
-                    <Tabs
-                        tabs={[
-                            { key: 'all', label: 'All Timesheets' },
-                            { key: 'approvals', label: 'Approvals Queue' }
-                        ]}
-                        active={tab}
-                        onChange={(k) => {
-                            setTab(k as 'all' | 'approvals');
-                            setPage(1);
-                        }}
-                    />
-                </div>
+                {/* Without the view permission the list holds the person's own timesheets only. */}
+                <PermissionGate permission="hrm.attendance.view">
+                    <div className="border-b border-border px-4 pt-2">
+                        <Tabs
+                            tabs={[
+                                { key: 'all', label: 'All Timesheets' },
+                                { key: 'approvals', label: 'Approvals Queue' }
+                            ]}
+                            active={tab}
+                            onChange={(k) => {
+                                setTab(k as 'all' | 'approvals');
+                                setPage(1);
+                            }}
+                        />
+                    </div>
+                </PermissionGate>
                 <DataTable
                     columns={columns}
                     rows={results}

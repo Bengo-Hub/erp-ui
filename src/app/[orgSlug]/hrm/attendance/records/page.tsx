@@ -22,6 +22,7 @@ import { PAGE_SIZE } from "@/lib/hrm";
 import { formatDate, formatTime } from "@/lib/utils";
 import { useParams } from "next/navigation";
 
+const VIEW = "hrm.attendance.view";
 const MANAGE = "hrm.attendance.manage";
 
 const timePart = (v?: string) => formatTime(v);
@@ -105,16 +106,19 @@ export default function AttendanceRecordsPage() {
       />
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <SearchInput
-            value={search}
-            onChange={(v) => {
-              setSearch(v);
-              setPage(1);
-            }}
-            placeholder="Search employee…"
-            className="min-w-[220px] flex-1"
-          />
-          <OutletFilter tenantSlug={orgSlug} />
+          {/* Without the view permission the list holds the person's own records only. */}
+          <PermissionGate permission={VIEW}>
+            <SearchInput
+              value={search}
+              onChange={(v) => {
+                setSearch(v);
+                setPage(1);
+              }}
+              placeholder="Search employee…"
+              className="min-w-[220px] flex-1"
+            />
+            <OutletFilter tenantSlug={orgSlug} />
+          </PermissionGate>
           <Input
             type="date"
             value={date}

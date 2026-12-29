@@ -1,15 +1,15 @@
 'use client';
 
-import { CalendarClock, CalendarPlus, ClipboardList, FilePen, FileText, Receipt, Timer, Wallet, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CalendarPlus, ClipboardList, DoorOpen, FilePen, MessageSquareWarning, Receipt, Timer, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
-import { PermissionGate } from '@/components/auth/permission-gate';
 import { ClockInCard } from '@/components/ess/clock-in-card';
 import { MySignatureCard } from '@/components/signature/my-signature-card';
 import { Card } from '@/components/ui/base';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatTile } from '@/components/ui/stat-tile';
+import { useMyClearancePoints } from '@/hooks/use-exits';
 import { useLeaveBalances } from '@/hooks/use-leave';
 import { usePayslips } from '@/hooks/use-payroll';
 import { normalizeList } from '@/lib/api/drf';
@@ -21,9 +21,9 @@ interface QuickAction {
     description: string;
     to: string;
     icon: LucideIcon;
-    permission?: string;
 }
 
+/** Everybody's own page. Nothing on it needs a permission: the API answers with the person's own records. */
 export default function EssDashboardPage() {
     const { orgSlug } = useParams<{ orgSlug: string }>();
     const user = useAuthStore((s) => s.user);
@@ -34,18 +34,20 @@ export default function EssDashboardPage() {
     const { data: payslipData } = usePayslips({ mine: true, page_size: 5 });
     const balances = normalizeList<LeaveBalance>(balanceData).results;
     const payslips = normalizeList(payslipData).results;
+    const handovers = useMyClearancePoints().data?.length ?? 0;
 
     const totalLeaveDays = balances.reduce((sum, b) => sum + (Number(b.remaining ?? 0) || 0), 0);
 
     const actions: QuickAction[] = [
         { label: 'Apply for Leave', description: 'Request time off', to: '/ess/leave', icon: CalendarPlus },
         { label: 'My Leave', description: 'Requests & balances', to: '/ess/leave', icon: CalendarClock },
-        { label: 'My Payslips', description: 'Download payslips', to: '/payroll/payslips', icon: Receipt, permission: 'view_payslip' },
-        { label: 'P9 Tax Card', description: 'Annual tax card', to: '/reports/p9', icon: FileText, permission: 'view_payslip' },
-        { label: 'Timesheets', description: 'Log & submit hours', to: '/hrm/attendance/timesheets', icon: ClipboardList },
-        { label: 'Attendance', description: 'My attendance records', to: '/hrm/attendance/records', icon: ClipboardList, permission: 'hrm.attendance.view' },
-        { label: 'Request a correction', description: 'Fix a missed or wrong punch', to: '/hrm/attendance/regularisations', icon: FilePen, permission: 'hrm.attendance.view' },
-        { label: 'Overtime', description: 'Ask for overtime approval', to: '/hrm/attendance/overtime-requests', icon: Timer, permission: 'hrm.attendance.view' }
+        { label: 'My Payslips', description: 'Payslips and the yearly tax card (P9A)', to: '/ess/payslips', icon: Receipt },
+        { label: 'Attendance', description: 'My attendance records', to: '/hrm/attendance/records', icon: ClipboardList },
+        { label: 'Request a correction', description: 'Fix a missed or wrong punch', to: '/hrm/attendance/regularisations', icon: FilePen },
+        { label: 'Overtime', description: 'Ask for overtime approval', to: '/hrm/attendance/overtime-requests', icon: Timer },
+        { label: 'Timesheets', description: 'My logged hours', to: '/hrm/attendance/timesheets', icon: ClipboardList },
+        { label: 'Grievances', description: 'Raise a complaint and follow the answer', to: '/ess/grievances', icon: MessageSquareWarning },
+        { label: 'Leaving & Handover', description: handovers ? `${handovers} to sign off` : 'Resign, or sign off a handover', to: '/ess/exit', icon: DoorOpen }
     ];
 
     return (
@@ -63,28 +65,19 @@ export default function EssDashboardPage() {
             <div>
                 <h3 className="mb-3 text-sm font-bold text-foreground">Quick actions</h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {actions.map((a) => {
-                        const card = (
-                            <Link key={a.label} href={`/${orgSlug}${a.to}`}>
-                                <Card className="flex h-full items-start gap-3 p-4 transition-colors hover:bg-accent/5">
-                                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                                        <a.icon className="size-5" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-semibold text-foreground">{a.label}</p>
-                                        <p className="mt-0.5 text-xs text-muted-foreground">{a.description}</p>
-                                    </div>
-                                </Card>
-                            </Link>
-                        );
-                        return a.permission ? (
-                            <PermissionGate key={a.label} permission={a.permission}>
-                                {card}
-                            </PermissionGate>
-                        ) : (
-                            card
-                        );
-                    })}
+                    {actions.map((a) => (
+                        <Link key={a.label} href={`/${orgSlug}${a.to}`}>
+                            <Card className="flex h-full items-start gap-3 p-4 transition-colors hover:bg-accent/5">
+                                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                    <a.icon className="size-5" />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-semibold text-foreground">{a.label}</p>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">{a.description}</p>
+                                </div>
+                            </Card>
+                        </Link>
+                    ))}
                 </div>
             </div>
 

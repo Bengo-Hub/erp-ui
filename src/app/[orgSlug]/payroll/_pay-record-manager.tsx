@@ -17,6 +17,7 @@ import { useEmployeeOptions } from "@/hooks/use-employee-options";
 import { PageHeader } from "@/components/ui/page-header";
 import { normalizeList } from "@/lib/api/drf";
 import { type PayComponentRecord } from "@/lib/api/payroll";
+import { todayISO } from "@/lib/format";
 import { formatDate, formatMoney } from "@/lib/utils";
 
 interface MutationLike<V> {
@@ -62,7 +63,7 @@ interface FormState {
 const emptyForm = (): FormState => ({
   employee: "",
   amount: "",
-  date: new Date().toISOString().slice(0, 10),
+  date: todayISO(),
   reason: "",
   description: "",
   no_of_installments: "1",

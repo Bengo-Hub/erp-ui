@@ -105,6 +105,24 @@ export function formatTime(value: string | number | Date | null | undefined): st
   });
 }
 
+/** Today as YYYY-MM-DD in Nairobi, to compare with the API's dates. */
+export function todayISO(): string {
+  // The Swedish locale writes dates as YYYY-MM-DD.
+  return new Date().toLocaleDateString("sv-SE", { timeZone: TIME_ZONE });
+}
+
+/** A month given as YYYY-MM (a longer date is cut), e.g. "June 2026". */
+export function formatMonth(value: string | null | undefined): string {
+  if (!value) return PLACEHOLDER;
+  const m = /^(\d{4})-(0[1-9]|1[0-2])/.exec(value);
+  if (!m) return value;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)).toLocaleDateString(LOCALE, {
+    year: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+}
+
 /** Custom date parts (e.g. weekday/month-day for grids) in the Nairobi timezone. */
 export function formatDateParts(
   value: string | number | Date | null | undefined,

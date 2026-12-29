@@ -7,8 +7,14 @@ export type ComboboxOption = SharedComboboxOption;
 
 interface ComboboxProps {
     value?: string;
-    onChange: (value: string) => void;
+    onChange: (value: string, option?: ComboboxOption) => void;
     options: ComboboxOption[];
+    /** Name of the chosen value when it may not be in `options`. */
+    valueLabel?: string;
+    /** Asks the API for what the options do not hold; `signal` ends a search a newer one replaces. */
+    onRemoteSearch?: (query: string, context: { signal: AbortSignal }) => Promise<ComboboxOption[]>;
+    /** Fewer matches in `options` than this start the remote search. */
+    remoteThreshold?: number;
     placeholder?: string;
     searchPlaceholder?: string;
     emptyText?: string;
@@ -40,7 +46,7 @@ export function Combobox({ id, onChange, ...rest }: ComboboxProps) {
 
     return (
         <div ref={wrapRef} className="contents">
-            <SearchableCombobox {...rest} onChange={(v) => onChange(v)} />
+            <SearchableCombobox {...rest} onChange={onChange} />
         </div>
     );
 }

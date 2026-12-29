@@ -7,6 +7,7 @@ import { Field, Input, Select, Switch } from "@/components/ui/form";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { useEmployeeOptions } from "@/hooks/use-employee-options";
 import { useCostCenterOptions, useProjectOptions } from "@/hooks/use-option-hooks";
+import { todayISO } from "@/lib/format";
 
 export const CLAIM_TYPES = [
   { value: "reimbursement", label: "Reimbursement (itemised, non-taxable)" },
@@ -34,7 +35,7 @@ export function emptyHeader(): ClaimHeaderValues {
     employee: "",
     claim_type: "reimbursement",
     category: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: todayISO(),
     project_id: "",
     cost_center_id: "",
     taxable: false,

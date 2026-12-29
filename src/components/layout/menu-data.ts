@@ -1,4 +1,4 @@
-import { Banknote, Briefcase, Building2, CalendarClock, ClipboardList, Clock, Fingerprint, FileBarChart, FileText, GraduationCap, LayoutDashboard, Receipt, Settings, Star, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Banknote, Briefcase, Building2, CalendarClock, ClipboardList, Clock, DoorOpen, Fingerprint, FileBarChart, FileText, GraduationCap, LayoutDashboard, MessageSquareWarning, Receipt, Settings, Star, UserCog, Users, type LucideIcon } from 'lucide-react';
 
 import { EXTERNAL_SERVICES } from '@/config/external-services';
 
@@ -47,7 +47,11 @@ export const APP_MENU: MenuSection[] = [
         label: 'Home',
         items: [
             { label: 'Dashboard', to: '', icon: LayoutDashboard },
-            { label: 'My Dashboard', to: '/ess', icon: Users }
+            { label: 'My Dashboard', to: '/ess', icon: Users },
+            // Everybody's own records: no permission needed, the API answers only with theirs.
+            { label: 'My Payslips', to: '/ess/payslips', icon: Receipt, feature: 'payroll' },
+            { label: 'My Grievances', to: '/ess/grievances', icon: MessageSquareWarning },
+            { label: 'Leaving & Handover', to: '/ess/exit', icon: DoorOpen }
         ]
     },
     {
@@ -60,7 +64,11 @@ export const APP_MENU: MenuSection[] = [
                 children: [
                     { label: 'Manage Employees', to: '/hrm/employees', permissions: ['hrm.employee.view'] },
                     { label: 'Contracts', to: '/hrm/contracts', permissions: ['hrm.employee.view'] },
-                    { label: 'Org Chart', to: '/hrm/org-chart', permissions: ['hrm.employee.view'] }
+                    { label: 'Org Chart', to: '/hrm/org-chart', permissions: ['hrm.employee.view'] },
+                    { label: 'Staffing Plan', to: '/hrm/headcount', permissions: ['hrm.headcount.view'] },
+                    { label: 'Succession', to: '/hrm/succession', permissions: ['hrm.succession.view'] },
+                    { label: 'Grievances', to: '/hrm/grievances', permissions: ['hrm.grievance.view'] },
+                    { label: 'Exits', to: '/hrm/exits', permissions: ['hrm.exit.view'] }
                 ]
             },
             {
@@ -242,7 +250,9 @@ export const APP_MENU: MenuSection[] = [
                 children: [
                     { label: 'Departments', to: '/settings/hrm/departments', permissions: ['hrm.employee.manage'] },
                     { label: 'Job Titles', to: '/settings/hrm/job-titles', permissions: ['hrm.employee.manage'] },
-                    { label: 'Job Groups', to: '/settings/hrm/job-groups', permissions: ['hrm.employee.manage'] }
+                    { label: 'Job Groups', to: '/settings/hrm/job-groups', permissions: ['hrm.employee.manage'] },
+                    { label: 'Checklists', to: '/settings/hrm/checklists', permissions: ['hrm.recruitment.manage', 'hrm.exit.manage'] },
+                    { label: 'Grievances', to: '/settings/hrm/grievances', permissions: ['hrm.grievance.manage'] }
                 ]
             },
             {
@@ -256,7 +266,8 @@ export const APP_MENU: MenuSection[] = [
                     { label: 'Formulas', to: '/settings/payroll/formulas', permissions: ['hrm.payroll.manage'] },
                     { label: 'Tax & Statutory', to: '/settings/payroll/statutory', permissions: ['hrm.payroll.manage'] },
                     { label: 'Per Diem', to: '/settings/payroll/per-diem', permissions: ['hrm.payroll.manage'] },
-                    { label: 'Piece Rates', to: '/settings/payroll/piece-rates', permissions: ['hrm.payroll.manage'] }
+                    { label: 'Piece Rates', to: '/settings/payroll/piece-rates', permissions: ['hrm.payroll.manage'] },
+                    { label: 'Final Pay', to: '/settings/payroll/final-pay', permissions: ['hrm.payroll.manage'] }
                 ]
             },
             {
@@ -278,5 +289,6 @@ export const APP_MENU: MenuSection[] = [
 /** Platform-admin section — only rendered for platform owners. */
 export const PLATFORM_MENU: MenuLink[] = [
     { label: 'Platform Holidays', to: '/platform/holidays', icon: CalendarClock },
-    { label: 'Platform Documents', to: '/platform/documents', icon: FileText }
+    { label: 'Platform Documents', to: '/platform/documents', icon: FileText },
+    { label: 'Platform HR Defaults', to: '/platform/hr', icon: Users }
 ];

@@ -15,6 +15,7 @@ const PAYROLL_SETTINGS_TABS: { key: string; label: string }[] = [
   { key: "limits", label: "Deduction limits" },
   { key: "per-diem", label: "Per diem" },
   { key: "piece-rates", label: "Piece rates" },
+  { key: "final-pay", label: "Final pay" },
 ];
 
 /** Tabbed navigation across payroll-settings pages. */

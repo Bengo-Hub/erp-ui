@@ -51,16 +51,17 @@ export function useJobGroupOptions(): OptionsResult {
 }
 
 /** Job titles as `{value,label}` options. A job posting's `title` is a text label, so the
- * option value is the title NAME (the combobox also accepts a freely-typed new title). */
-export function useJobTitleOptions(): OptionsResult {
+ * option value is the title NAME (the combobox also accepts a freely-typed new title); records that
+ * point at a title ask for its id. */
+export function useJobTitleOptions(value: "name" | "id" = "name"): OptionsResult {
   const { data, isLoading } = useJobTitles({ limit: 500 });
   const options = useMemo(
     () =>
       normalizeList<NamedRecord>(data).results.map((t) => {
         const label = t.name ?? (t as { title?: string }).title ?? String(t.id);
-        return { value: label, label };
+        return { value: value === "id" ? String(t.id) : label, label };
       }),
-    [data],
+    [data, value],
   );
   return { options, isLoading };
 }

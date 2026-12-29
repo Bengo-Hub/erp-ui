@@ -28,6 +28,9 @@ const PLACEHOLDER_HELP: Record<string, string> = {
     role_duties: 'Duties of a recognised officer title (CEO, COO, CTO, CFO, Chairperson)',
     remuneration_clause: 'Pay clause built from the employment type and the officer pay policy',
     governance_clauses: 'Governance and conflicts sections for directors and shareholders',
+    start_date: 'Day the employment started (certificate of service)',
+    last_day: 'Last working day (certificate of service)',
+    place_of_work: 'Branch or office the person worked at (certificate of service)',
     date: "Today's date"
 };
 

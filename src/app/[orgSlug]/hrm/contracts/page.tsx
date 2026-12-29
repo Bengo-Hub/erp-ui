@@ -20,7 +20,7 @@ import { normalizeSearchTerm, useDebouncedValue } from '@bengo-hub/shared-ui-lib
 import { useEmployeeOptions } from '@/hooks/use-employee-options';
 import { normalizeList } from '@/lib/api/drf';
 import { type Contract } from '@/lib/api/contracts';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, todayISO } from '@/lib/format';
 import { PAGE_SIZE, relationLabel } from '@/lib/hrm';
 
 const STATUS_OPTIONS = [
@@ -36,8 +36,6 @@ const PAY_TYPES = [
     { value: 'daily', label: 'Daily' },
     { value: 'fixed', label: 'Fixed' }
 ];
-
-const todayISO = () => new Date().toISOString().slice(0, 10);
 
 function statusVariant(s?: string) {
     const v = (s || '').toLowerCase();

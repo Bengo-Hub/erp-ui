@@ -19,10 +19,11 @@ import { extractApiError } from "@/lib/api/error";
 
 const KEY = "employees";
 
-export function useEmployees(params: ListParams) {
+export function useEmployees(params: ListParams, enabled = true) {
   return useQuery({
     queryKey: [KEY, "list", params],
     queryFn: ({ signal }) => employeesApi.list(params, signal),
+    enabled,
     // Keep the current rows on screen while the next search term or page loads.
     placeholderData: (prev) => prev,
   });
@@ -49,17 +50,17 @@ export function useSaveEmployee() {
   });
 }
 
-/** Marks an employee as exited (terminated) or reinstates them. */
-export function useSetEmployeeTerminated() {
+/** Puts somebody who left back on staff; the exit is called off and their contract runs again. */
+export function useReinstateEmployee() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, terminated }: { id: number | string; terminated: boolean }) =>
-      employeesApi.setTerminated(id, terminated),
-    onSuccess: (_res, v) => {
+    mutationFn: (id: number | string) => employeesApi.reinstate(id),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: [KEY] });
-      toast.success(v.terminated ? "Employee marked as exited" : "Employee reinstated");
+      qc.invalidateQueries({ queryKey: ["exits"] });
+      toast.success("Employee reinstated");
     },
-    onError: (e) => toast.error(extractApiError(e, "Failed to change the employee's status")),
+    onError: (e) => toast.error(extractApiError(e, "Failed to reinstate the employee")),
   });
 }
 

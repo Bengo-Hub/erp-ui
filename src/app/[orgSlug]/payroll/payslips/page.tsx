@@ -20,6 +20,7 @@ import { normalizeSearchTerm, useDebouncedValue } from "@bengo-hub/shared-ui-lib
 import { usePayslips } from "@/hooks/use-payroll";
 import { normalizeList } from "@/lib/api/drf";
 import { payrollApi, type Payslip } from "@/lib/api/payroll";
+import { formatMonth } from "@/lib/format";
 import { formatMoney } from "@/lib/utils";
 
 import { PayrollRunActions } from "../_run-actions";
@@ -31,11 +32,6 @@ const STATUS_TABS = [
   { key: "pending", label: "Pending" },
   { key: "approved", label: "Approved" },
   { key: "disbursed", label: "Disbursed" },
-];
-
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
 ];
 
 function num(v: unknown): number {
@@ -59,12 +55,6 @@ function periodKey(p: Payslip): string {
     (typeof p.from_date === "string" ? p.from_date.slice(0, 7) : "") ||
     "—"
   );
-}
-
-function formatPeriod(p: string): string {
-  const m = /^(\d{4})-(\d{2})/.exec(p);
-  if (!m) return p || "—";
-  return `${MONTHS[Number(m[2]) - 1] ?? p} ${m[1]}`;
 }
 
 type PeriodGroup = {
@@ -145,7 +135,7 @@ export default function PayslipsPage() {
     }
     const arr: PeriodGroup[] = [...map.entries()].map(([p, payslips]) => ({
       period: p,
-      label: formatPeriod(p),
+      label: formatMonth(p),
       payslips,
       count: payslips.length,
       totalBasic: payslips.reduce((a, x) => a + num(x.basic_salary ?? x.gross_pay), 0),

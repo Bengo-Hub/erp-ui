@@ -8,9 +8,11 @@ const HRM_SETTINGS_TABS: { key: string; label: string; path: string }[] = [
   { key: "departments", label: "Departments", path: "departments" },
   { key: "job-titles", label: "Job Titles", path: "job-titles" },
   { key: "job-groups", label: "Job Groups", path: "job-groups" },
+  { key: "checklists", label: "Checklists", path: "checklists" },
+  { key: "grievances", label: "Grievances", path: "grievances" },
 ];
 
-/** Tabbed navigation across the HRM organization-structure settings pages. */
+/** Tabbed navigation across the HR settings pages. */
 export function useHrmSettingsTabs(active: string): {
   tabs: TabItem[];
   active: string;

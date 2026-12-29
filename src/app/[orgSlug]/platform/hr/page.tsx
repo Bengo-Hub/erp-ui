@@ -1,0 +1,27 @@
+'use client';
+
+import { ExitChecklistCard, FinalPayRatesCard, GrievanceSettingsCard, OnboardingChecklistCard } from '@/components/settings/hr-defaults';
+import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/states';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
+
+/** The HR values every organisation inherits until it changes its own. */
+export default function PlatformHrPage() {
+    const { isPlatformOwner } = useAppPermissions();
+    if (!isPlatformOwner) {
+        return (
+            <div className="p-4 sm:p-6">
+                <EmptyState title="Platform owners only" description="These defaults are kept by the platform owner. Your organisation's own values are under HR Settings and Payroll Settings." />
+            </div>
+        );
+    }
+    return (
+        <div className="space-y-4 p-4 sm:p-6">
+            <PageHeader title="Platform HR defaults" subtitle="Defaults every organisation inherits until it customises its own" />
+            <OnboardingChecklistCard scope="platform" canEdit />
+            <ExitChecklistCard scope="platform" canEdit />
+            <GrievanceSettingsCard scope="platform" canEdit />
+            <FinalPayRatesCard scope="platform" canEdit />
+        </div>
+    );
+}

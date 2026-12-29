@@ -260,7 +260,7 @@ export function useSaveGeneralHrSettings() {
         mutationFn: ({ id, data }: { id?: number | string; data: Partial<GeneralHrSettings> }) => (id ? generalHrApi.update(id, data) : generalHrApi.create(data)),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['general-hr-settings'] });
-            toast.success('Statutory settings saved');
+            toast.success('Settings saved');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to save settings'))
     });

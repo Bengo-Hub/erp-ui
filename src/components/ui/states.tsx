@@ -4,6 +4,7 @@ import { AlertCircle, Inbox, Loader2 } from "lucide-react";
 import { type ReactNode } from "react";
 
 import { Button } from "@/components/ui/base";
+import { extractApiError } from "@/lib/api/error";
 import { cn } from "@/lib/utils";
 
 /** Inline spinner. */
@@ -125,11 +126,7 @@ export function ErrorState({
   error?: unknown;
   onRetry?: () => void;
 }) {
-  const message =
-    (error as { response?: { data?: { detail?: string } }; message?: string })?.response?.data
-      ?.detail ||
-    (error as { message?: string })?.message ||
-    "Something went wrong while loading this data.";
+  const message = extractApiError(error, "Something went wrong while loading this data.");
   return (
     <div
       role="alert"

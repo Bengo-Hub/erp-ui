@@ -19,16 +19,14 @@ import {
   useStartOnboarding,
   useUpdateOnboardingTask,
 } from "@/hooks/use-recruitment";
+import { useInheritedValue } from "@/hooks/use-inherited-setting";
 import { normalizeList } from "@/lib/api/drf";
+import { INHERITED_PATHS, type OnboardingChecklist } from "@/lib/api/inherited";
 import { type Onboarding, type OnboardingTask } from "@/lib/api/recruitment";
+import { formatDate, todayISO } from "@/lib/format";
 import { PAGE_SIZE } from "@/lib/hrm";
-import { formatDate } from "@/lib/utils";
 
-const TASK_CATEGORIES = ["IT", "HR", "Training", "Other"] as const;
-
-/** Checklist drawer for a single onboarding — tasks grouped by category, toggle to complete. */
-const todayISO = () => new Date().toISOString().slice(0, 10);
-
+/** Checklist of one onboarding: its tasks by department, toggle to complete. */
 function ChecklistDialog({ onboarding, onClose }: { onboarding: Onboarding; onClose: () => void }) {
   const { data, isLoading } = useOnboardingTasks(onboarding.id);
   const complete = useCompleteOnboardingTask();
@@ -38,16 +36,19 @@ function ChecklistDialog({ onboarding, onClose }: { onboarding: Onboarding; onCl
   const done = tasks.filter((t) => t.is_done).length;
 
   const [newTitle, setNewTitle] = useState("");
-  const [newCat, setNewCat] = useState<string>("Other");
+  const [newArea, setNewArea] = useState("");
+  // Departments of the company's checklist, offered next to the ones this list already has.
+  const { data: setting } = useInheritedValue<OnboardingChecklist>(INHERITED_PATHS.onboarding);
 
   const grouped = useMemo(() => {
-    const by: Record<string, OnboardingTask[]> = {};
+    const by = new Map<string, OnboardingTask[]>();
     for (const t of [...tasks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
       const key = (t.category as string) || "Other";
-      (by[key] ||= []).push(t);
+      by.set(key, [...(by.get(key) ?? []), t]);
     }
-    return by;
+    return [...by];
   }, [tasks]);
+  const areas = [...new Set([...grouped.map(([area]) => area), ...(setting?.value.items ?? []).map((i) => i.area), "Other"])];
 
   const today = todayISO();
   const isOverdue = (t: OnboardingTask) => {
@@ -58,7 +59,7 @@ function ChecklistDialog({ onboarding, onClose }: { onboarding: Onboarding; onCl
   const submitAdd = () => {
     if (!newTitle.trim()) return;
     addTask.mutate(
-      { onboardingId: onboarding.id, data: { title: newTitle.trim(), category: newCat } },
+      { onboardingId: onboarding.id, data: { title: newTitle.trim(), category: newArea || areas[0] } },
       { onSuccess: () => setNewTitle("") },
     );
   };
@@ -80,11 +81,11 @@ function ChecklistDialog({ onboarding, onClose }: { onboarding: Onboarding; onCl
         <p className="py-8 text-center text-sm text-muted-foreground">Loading checklist…</p>
       ) : (
         <div className="space-y-4">
-          {TASK_CATEGORIES.filter((c) => grouped[c]?.length).map((cat) => (
-            <div key={cat}>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{cat}</h4>
+          {grouped.map(([area, rows]) => (
+            <div key={area}>
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{area}</h4>
               <div className="space-y-1.5">
-                {grouped[cat].map((t) => (
+                {rows.map((t) => (
                   <div
                     key={t.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
@@ -137,8 +138,8 @@ function ChecklistDialog({ onboarding, onClose }: { onboarding: Onboarding; onCl
                   onKeyDown={(e) => e.key === "Enter" && submitAdd()}
                 />
               </Field>
-              <Select value={newCat} onChange={(e) => setNewCat(e.target.value)} className="h-10 w-32">
-                {TASK_CATEGORIES.map((c) => (
+              <Select aria-label="Department" value={newArea || areas[0]} onChange={(e) => setNewArea(e.target.value)} className="h-10 w-40">
+                {areas.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </Select>

@@ -1,6 +1,14 @@
 # ERP UI Backlog
 
-**Last updated:** 2026-10-16. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
+**Last updated:** 2026-12-29. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
+
+## Done (C16: exits, grievances, staffing plan, succession, 2026-12-29)
+
+- Employees group: Exits (list, one exit with clearance, final pay, interview and certificate), Grievances, Staffing Plan and Succession. The employee page opens an exit in place of "Mark as exited", and its tabs follow `hrm.payroll.view` and `hrm.employee.view_private`.
+- My Dashboard for everybody, without any permission: own payslips and P9A, own grievances, resignation and the handovers a person has to sign off (`/ess/payslips`, `/ess/grievances`, `/ess/exit`).
+- Settings: checklists and grievances under HR Settings, part-month and final pay rates under Payroll Settings, and `/platform/hr` for the defaults every organisation inherits. One card (`components/settings/inherited-setting-card.tsx`) shows the source and the Reset for each.
+- `ErrorState` shows the message erp-api sends, and `todayISO` uses the Nairobi day (the copies used the UTC day, wrong between midnight and 03:00).
+- API rules: `erp/erp-api/docs/people-lifecycle.md`.
 
 ## Done (approver signatures, 2026-12-14)
 
