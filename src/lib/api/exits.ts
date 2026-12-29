@@ -71,6 +71,7 @@ export interface ClearancePoint {
 
 /** A point somebody else's exit gave the signed-in person. */
 export interface MyClearancePoint extends ClearancePoint {
+    employee_id: string;
     employee: string;
     last_working_day: string;
 }

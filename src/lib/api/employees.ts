@@ -160,6 +160,26 @@ export interface EmployeeDocument {
     [key: string]: unknown;
 }
 
+/** A company asset in somebody's name. Inventory owns the register; erp-api reads it. */
+export interface HeldAsset {
+    id: string;
+    asset_tag: string;
+    name: string;
+    model?: string;
+    serial_number?: string;
+    location?: string;
+    condition?: string;
+    status: string;
+    /** What it is worth now, for whoever runs exits. */
+    current_value?: number;
+}
+
+/** `available` is false when the plan has no asset register. */
+export interface HeldAssets {
+    data: HeldAsset[];
+    available: boolean;
+}
+
 /** Employment-contract terms body (saved HTML or an auto-generated default). */
 export interface ContractTermsResponse {
     terms_html: string;
@@ -189,6 +209,8 @@ export const employeesApi = {
     update: (id: number | string, data: Partial<Employee>) => apiClient.put<Employee>(`${EMP}/employees/${id}/`, toEmployeePayload(data)),
     patch: (id: number | string, data: Partial<Employee>) => apiClient.patch<Employee>(`${EMP}/employees/${id}/`, toEmployeePayload(data)),
     remove: (id: number | string) => apiClient.delete<void>(`${EMP}/employees/${id}/`),
+    /** What the employee holds; "me" for the signed-in person. */
+    heldAssets: (id: string) => apiClient.get<HeldAssets>(`${EMP}/employees/${id}/assets`),
     // Leaving goes through an exit (lib/api/exits.ts); erp-api calls the exit off on reinstatement.
     reinstate: (id: number | string) => apiClient.patch<Employee>(`${EMP}/employees/${id}/`, { terminated: false }),
     // Re-issues SLUG/YYYY/### staff numbers to every employee of the tenant (admin action).

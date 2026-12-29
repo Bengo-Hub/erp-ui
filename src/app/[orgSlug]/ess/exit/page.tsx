@@ -3,6 +3,7 @@
 import { Check, CircleDashed } from 'lucide-react';
 import { useState } from 'react';
 
+import { HeldAssetsCard } from '@/components/hrm/held-assets';
 import { StatusBadge } from '@/components/hrm/status-badge';
 import { Button, Card } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -42,7 +43,8 @@ export default function MyExitPage() {
                     />
                 )}
             </Card>
-            {resigning && <ResignDialog onClose={() => setResigning(false)} />}
+            {exit && <HeldAssetsCard employeeId="me" title="Company assets in your name" hint="Hand these back before your last day." hideEmpty />}
+            {resigning &&<ResignDialog onClose={() => setResigning(false)} />}
         </div>
     );
 }
@@ -190,9 +192,12 @@ function SignOffDialog({ point, onClose }: { point: MyClearancePoint; onClose: (
                 </>
             }
         >
-            <Field label="Note for HR" htmlFor="sign-note" help="If something is missing, leave the point open and tell HR.">
-                <Textarea id="sign-note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-            </Field>
+            <div className="space-y-4">
+                <HeldAssetsCard employeeId={point.employee_id} title={`Company assets in the name of ${point.employee}`} />
+                <Field label="Note for HR" htmlFor="sign-note" help="If something is missing, leave the point open and tell HR.">
+                    <Textarea id="sign-note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+                </Field>
+            </div>
         </Dialog>
     );
 }

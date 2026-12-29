@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { ExitDialog } from '@/components/hrm/exit-dialog';
+import { HeldAssetsCard } from '@/components/hrm/held-assets';
 import { StatusBadge } from '@/components/hrm/status-badge';
 import { Button, Card } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -17,6 +18,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { DetailSkeleton, ErrorState } from '@/components/ui/states';
 import { Tabs } from '@/components/ui/tabs';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
+import { useHeldAssets } from '@/hooks/use-employees';
 import { useExit, useExitStep } from '@/hooks/use-exits';
 import { extractApiError } from '@/lib/api/error';
 import { EXIT_KIND_LABELS, EXIT_STATUS_LABELS, exitsApi, type ExitDetail } from '@/lib/api/exits';
@@ -55,7 +57,18 @@ export default function ExitPage() {
                         active={tab}
                         onChange={setTab}
                     />
-                    {tab === 'clearance' && <ClearanceTab exit={exit} canManage={canManage} />}
+                    {tab === 'clearance' && (
+                        <>
+                            <ClearanceTab exit={exit} canManage={canManage} />
+                            {exit.status !== 'cancelled' && (
+                                <HeldAssetsCard
+                                    employeeId={exit.employee.id}
+                                    title="Company assets still in their name"
+                                    hint="From the asset register in Inventory. A transfer there takes an asset back; what does not come back can be charged on its clearance point."
+                                />
+                            )}
+                        </>
+                    )}
                     {tab === 'pay' && seesPay && <FinalPayTab exit={exit} canManage={canManage} />}
                     {tab === 'interview' && <InterviewTab exit={exit} canManage={canManage} />}
                 </>
@@ -183,10 +196,12 @@ function Header({ exit, orgSlug, canManage }: { exit: ExitDetail; orgSlug: strin
 /** What is still open, so nobody closes an exit by surprise. The API refuses it before the last day has passed. */
 function CloseNotes({ exit }: { exit: ExitDetail }) {
     const open = exit.clearance_total - exit.clearance_done;
+    const held = useHeldAssets(exit.employee.id).data?.data.length ?? 0;
     return (
         <div className="space-y-2">
             <p>They leave active staff with {formatDate(exit.last_working_day)} as their last day and their running contracts end. The record stays. Their login is not closed: do that under Users.</p>
             {open > 0 && <p className="text-destructive">{open === 1 ? 'One clearance point is' : `${open} clearance points are`} still open.</p>}
+            {held > 0 && <p className="text-destructive">{held === 1 ? 'One company asset is' : `${held} company assets are`} still in their name.</p>}
             {exit.final_pay_state === 'not_confirmed' && <p className="text-destructive">The final pay is not confirmed. You can still do that afterwards.</p>}
         </div>
     );

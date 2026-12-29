@@ -117,6 +117,8 @@ const SP = '/hrm/succession';
 
 export const workforceApi = {
     plan: (year: number) => apiClient.get<HeadcountPlan>(HC, { year }),
+    /** The salary budget approved in treasury for the year, 0 when there is none. */
+    salaryBudget: (year: number) => apiClient.get<{ budget: string }>(`${HC}/budget`, { year }).then((r) => Number(r.budget)),
     addPosition: (input: PositionInput) => apiClient.post<{ id: string }>(HC, input),
     updatePosition: (id: string, input: PositionInput) => apiClient.put<void>(`${HC}/${id}`, input),
     removePosition: (id: string) => apiClient.delete<void>(`${HC}/${id}`),

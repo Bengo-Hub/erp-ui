@@ -37,6 +37,16 @@ export function useEmployee(id: number | string | undefined) {
   });
 }
 
+/** Company assets in the employee's name, "me" for the signed-in person. */
+export function useHeldAssets(employeeId: string) {
+  return useQuery({
+    queryKey: [KEY, "assets", employeeId],
+    queryFn: () => employeesApi.heldAssets(employeeId),
+    enabled: !!employeeId,
+    retry: false,
+  });
+}
+
 export function useSaveEmployee() {
   const qc = useQueryClient();
   return useMutation({

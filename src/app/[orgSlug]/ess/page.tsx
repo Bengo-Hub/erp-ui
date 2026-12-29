@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
 import { ClockInCard } from '@/components/ess/clock-in-card';
+import { HeldAssetsCard } from '@/components/hrm/held-assets';
 import { MySignatureCard } from '@/components/signature/my-signature-card';
 import { Card } from '@/components/ui/base';
 import { PageHeader } from '@/components/ui/page-header';
@@ -80,6 +81,8 @@ export default function EssDashboardPage() {
                     ))}
                 </div>
             </div>
+
+            <HeldAssetsCard employeeId="me" title="Company assets in your name" hint="Tell the store if something is missing, broken or no longer with you." hideEmpty />
 
             <MySignatureCard />
         </div>

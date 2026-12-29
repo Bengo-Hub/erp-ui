@@ -23,6 +23,11 @@ export function useHeadcountPlan(year: number) {
     return useQuery({ queryKey: ['headcount', year], queryFn: () => workforceApi.plan(year), placeholderData: (prev) => prev });
 }
 
+/** Not under 'headcount': a change of the plan does not change the budget. */
+export function useSalaryBudget(year: number) {
+    return useQuery({ queryKey: ['salary-budget', year], queryFn: () => workforceApi.salaryBudget(year) });
+}
+
 export const useSavePosition = () =>
     useChange<{ id?: string; input: PositionInput }, unknown>(
         'headcount',

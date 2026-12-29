@@ -1,6 +1,6 @@
 'use client';
 
-import { Banknote, Check, Copy, Pause, Pencil, Plus, Trash2, Undo2, UserCheck, UserPlus, Users } from 'lucide-react';
+import { Banknote, Check, Copy, Pause, Pencil, Plus, Trash2, Undo2, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
@@ -15,7 +15,7 @@ import { StatTile } from '@/components/ui/stat-tile';
 import { IconButton } from '@/components/ui/tooltip';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useDepartmentOptions, useJobTitleOptions, useOutletOptions } from '@/hooks/use-option-hooks';
-import { useCopyHeadcountYear, useHeadcountPlan, useRemovePosition, useSavePosition, useSetPositionStatus } from '@/hooks/use-workforce';
+import { useCopyHeadcountYear, useHeadcountPlan, useRemovePosition, useSalaryBudget, useSavePosition, useSetPositionStatus } from '@/hooks/use-workforce';
 import { POSITION_STATUS_LABELS, type Position, type PositionInput, type Unplanned } from '@/lib/api/workforce';
 import { formatCurrency, formatNumber, todayISO } from '@/lib/format';
 import { EMPLOYMENT_TYPES } from '@/lib/hrm';
@@ -153,11 +153,12 @@ export default function HeadcountPage() {
                     </>
                 }
             />
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                 <StatTile label="Planned" value={formatNumber(totals?.planned ?? 0)} icon={Users} />
                 <StatTile label="On staff today" value={formatNumber(totals?.filled ?? 0)} icon={UserCheck} hint={totals?.surplus ? `${totals.surplus} more than planned or outside the plan` : undefined} accent="text-green-600" />
                 <StatTile label="Still to hire" value={formatNumber(totals?.open ?? 0)} icon={UserPlus} accent="text-yellow-600" />
                 <StatTile label={`Cost in ${year}`} value={formatCurrency(totals?.year_cost ?? 0, undefined, 0)} icon={Banknote} hint="A line on hold costs only who is in it" />
+                <SalaryBudgetTile year={year} cost={Number(totals?.year_cost ?? 0)} />
             </div>
             <Card>
                 <DataTable
@@ -201,6 +202,19 @@ export default function HeadcountPage() {
             />
         </div>
     );
+}
+
+/** The approved salary budget of the year, and whether the plan fits in it. */
+function SalaryBudgetTile({ year, cost }: { year: number; cost: number }) {
+    const { data: budget, isLoading, isError } = useSalaryBudget(year);
+    const left = (budget ?? 0) - cost;
+    const money = (n: number) => formatCurrency(n, undefined, 0);
+
+    let hint = left < 0 ? `The plan costs ${money(-left)} more` : `${money(left)} left after the plan`;
+    if (isError) hint = 'Cannot be read right now';
+    else if (isLoading) hint = 'Loading';
+    else if (!budget) hint = 'No approved budget has a salary line for this year';
+    return <StatTile label={`Salary budget ${year}`} value={budget ? money(budget) : '-'} icon={Wallet} hint={hint} accent={budget && left < 0 ? 'text-destructive' : 'text-green-600'} />;
 }
 
 function PositionDialog({ year, position, onClose }: { year: number; position?: Position; onClose: () => void }) {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { PermissionGate } from "@/components/auth/permission-gate";
+import { HeldAssetsCard } from "@/components/hrm/held-assets";
 import { Button, Card, CardContent, CardHeader } from "@/components/ui/base";
 import { Select } from "@/components/ui/form";
 import { useWorkShifts } from "@/hooks/use-attendance";
@@ -115,6 +116,10 @@ export function OverviewTab({ employee }: { employee: Employee }) {
       {/* Keyed by the saved shift so the picker resets after a save without an effect. */}
       <WorkShiftCard key={typeof employee.work_shift_id === "string" ? employee.work_shift_id : "none"} employee={employee} />
       <DevicePinCard key={`pin-${String(employee.id)}`} employee={employee} />
+      <HeldAssetsCard
+        employeeId={String(employee.id)}
+        hint="From the asset register in Inventory. A transfer there hands an asset over or takes it back."
+      />
     </div>
   );
 }
