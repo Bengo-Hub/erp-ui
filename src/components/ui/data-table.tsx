@@ -18,7 +18,7 @@ export interface Column<T> {
   headerClassName?: string;
 }
 
-interface DataTableProps<T> {
+export interface DataTableProps<T> {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string | number;

@@ -26,6 +26,10 @@ jobs:
           - { name: Lint, run: pnpm exec eslint src node-tests --quiet }
           - { name: Unit tests, run: pnpm test }
     name: ${{ matrix.name }}
+    env:
+      # The action's own store lies inside a node_modules folder. The packages we install from GitHub
+      # are built there, and their type files come out nearly empty in such a folder.
+      npm_config_store_dir: /home/runner/.pnpm-store
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

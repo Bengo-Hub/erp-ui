@@ -7,12 +7,15 @@ import { OutletFilter } from '@/components/outlet/outlet-filter';
 import { Badge, Button, Card } from '@/components/ui/base';
 import { Input } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
+import { PrintMenu } from '@/components/ui/print-menu';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { IconButton } from '@/components/ui/tooltip';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useMonthRegister, useSaveRegister } from '@/hooks/use-attendance-register';
 import { type RegisterChange, type RegisterDay, type RegisterMark, type RegisterRow } from '@/lib/api/attendance-register';
-import { formatTime, todayISO } from '@/lib/format';
+import { outletFact } from '@/lib/api/print';
+import { formatMonth, formatTime, todayISO } from '@/lib/format';
+import { printTable, type PrintColumn } from '@/lib/print-sheet';
 import { cn } from '@/lib/utils';
 import { useOutletFilterStore } from '@/store/outlet-filter';
 import { useParams } from 'next/navigation';
@@ -77,6 +80,12 @@ export default function AttendanceRegisterPage() {
         save.mutate(marks, { onSuccess: () => setChanges({}) });
     };
 
+    const printColumns: PrintColumn<RegisterRow>[] = [
+        { header: 'Employee', text: (row) => row.name, width: 5 },
+        ...days.map((d): PrintColumn<RegisterRow> => ({ header: `${'SMTWTFS'[new Date(`${d}T00:00:00Z`).getUTCDay()]} ${Number(d.slice(8))}`, text: (row) => markOf(row, d), center: true })),
+        ...TOTALS.map((t): PrintColumn<RegisterRow> => ({ header: t, text: (row) => days.filter((d) => markOf(row, d) === t).length, number: true, width: 1.2 }))
+    ];
+
     // Unsaved marks belong to the month on screen.
     const go = (next: string) => {
         if (!next) return;
@@ -91,18 +100,29 @@ export default function AttendanceRegisterPage() {
                 title="Month sheet"
                 subtitle="Tap a day to mark it: present, absent, day off, empty. Days people clocked in themselves are changed under Corrections."
                 actions={
-                    canEdit && (
-                        <>
-                            {count > 0 && (
-                                <Button size="sm" variant="outline" onClick={() => setChanges({})} disabled={save.isPending}>
-                                    Undo
+                    <>
+                        <PrintMenu
+                            disabled={!data?.rows.length || count > 0}
+                            sheet={() => ({
+                                title: 'Month sheet',
+                                meta: [...outletFact(), ['Month', formatMonth(month)]],
+                                tables: [printTable(printColumns, data?.rows ?? [])],
+                                notes: [`${(['P', 'H', 'A', 'O', 'L'] as const).map((m) => `${m}: ${LABEL[m].toLowerCase()}`).join('. ')}.`]
+                            })}
+                        />
+                        {canEdit && (
+                            <>
+                                {count > 0 && (
+                                    <Button size="sm" variant="outline" onClick={() => setChanges({})} disabled={save.isPending}>
+                                        Undo
+                                    </Button>
+                                )}
+                                <Button size="sm" onClick={submit} disabled={!count || save.isPending}>
+                                    {save.isPending ? 'Saving' : count ? `Save ${count} ${count === 1 ? 'day' : 'days'}` : 'Save'}
                                 </Button>
-                            )}
-                            <Button size="sm" onClick={submit} disabled={!count || save.isPending}>
-                                {save.isPending ? 'Saving' : count ? `Save ${count} ${count === 1 ? 'day' : 'days'}` : 'Save'}
-                            </Button>
-                        </>
-                    )
+                            </>
+                        )}
+                    </>
                 }
             />
             <Card>

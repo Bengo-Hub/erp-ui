@@ -10,15 +10,18 @@ import { Combobox } from '@/components/ui/combobox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
+import { PrintMenu } from '@/components/ui/print-menu';
 import { DetailSkeleton, EmptyState, ErrorState } from '@/components/ui/states';
 import { IconButton, Tooltip } from '@/components/ui/tooltip';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useAttendanceStaff, useRoster, useSaveRoster, useWorkShifts } from '@/hooks/use-attendance';
 import { type RosterDay, type RosterPlan, type WorkShift } from '@/lib/api/attendance';
 import { normalizeList } from '@/lib/api/drf';
+import { outletFact } from '@/lib/api/print';
 import { todayISO } from '@/lib/format';
 import { addDays, dayLabel, daysBetween, mondayOf } from '@/lib/iso-date';
 import { covers, cycleDayOn, describeRow, longestRun, MAX_CYCLE_DAYS, repeatText, resizeRows, usableShifts, weeklyHours, type DayPlan, type RosterRow, type Shift } from '@/lib/roster';
+import { planTables, shiftNotes } from '@/lib/roster-print';
 import { dayColor } from '@/lib/shift-colors';
 import { cn } from '@/lib/utils';
 import { useOutletFilterStore } from '@/store/outlet-filter';
@@ -166,17 +169,29 @@ function RosterEditor({ id, initial, shifts, base }: { id?: string; initial: Dra
                 title={draft.name.trim() || 'New roster'}
                 subtitle="A plan that repeats by itself. To change a single date only, use the shift planner."
                 actions={
-                    canEdit && (
-                        <>
-                            {dirty && <span className="text-xs text-muted-foreground">Not saved yet</span>}
-                            <Button variant="outline" size="sm" disabled={!past.length} onClick={() => { setDraft(past[past.length - 1]); setPast((p) => p.slice(0, -1)); }}>
-                                <Undo2 className="mr-1.5 size-4" /> Undo
-                            </Button>
-                            <Button size="sm" disabled={!!problem || !dirty || save.isPending} title={problem || undefined} onClick={submit}>
-                                {save.isPending ? 'Saving…' : 'Save roster'}
-                            </Button>
-                        </>
-                    )
+                    <>
+                        {dirty && <span className="text-xs text-muted-foreground">Not saved yet</span>}
+                        <PrintMenu
+                            disabled={!draft.rows.length}
+                            sheet={() => ({
+                                title: 'Staff roster',
+                                subtitle: draft.name.trim() || undefined,
+                                meta: [...outletFact(), ['Repeats', repeatText(draft.cycle)], ['From', dayLabel(draft.start, LONG_DATE)], ['People', String(draft.rows.length)]],
+                                tables: planTables(draft.rows, firstDate, shifts),
+                                notes: [...shiftNotes(shifts), ...(dirty ? ['Draft: this roster has changes that are not saved yet.'] : [])]
+                            })}
+                        />
+                        {canEdit && (
+                            <>
+                                <Button variant="outline" size="sm" disabled={!past.length} onClick={() => { setDraft(past[past.length - 1]); setPast((p) => p.slice(0, -1)); }}>
+                                    <Undo2 className="mr-1.5 size-4" /> Undo
+                                </Button>
+                                <Button size="sm" disabled={!!problem || !dirty || save.isPending} title={problem || undefined} onClick={submit}>
+                                    {save.isPending ? 'Saving…' : 'Save roster'}
+                                </Button>
+                            </>
+                        )}
+                    </>
                 }
             />
 

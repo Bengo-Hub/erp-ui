@@ -7,9 +7,9 @@ type StatusVariant = "success" | "warning" | "error" | "default" | "secondary";
 /** Map a free-form workflow status string to a Badge variant. */
 export function statusVariant(status?: string): StatusVariant {
   const s = (status || "").toLowerCase();
-  if (/(approv|complet|finaliz|active|hired|paid|closed|done)/.test(s)) return "success";
-  if (/(reject|cancel|fail|expir|terminat)/.test(s)) return "error";
-  if (/(pending|draft|submit|progress|review|screening|interview|open|trial)/.test(s)) return "warning";
+  if (/(approv|complet|finaliz|active|hired|paid|closed|done|present)/.test(s)) return "success";
+  if (/(reject|cancel|fail|expir|terminat|absent)/.test(s)) return "error";
+  if (/(pending|draft|submit|progress|review|screening|interview|open|trial|\blate\b|\bhalf)/.test(s)) return "warning";
   return "secondary";
 }
 

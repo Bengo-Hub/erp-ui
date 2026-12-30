@@ -1,51 +1,59 @@
 "use client";
 
 import { FilePen, LogIn, LogOut } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { RegularisationDialog, type CorrectionSeed } from "@/components/attendance/regularisation-dialog";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { StatusBadge } from "@/components/hrm/status-badge";
-import { OutletFilter } from "@/components/outlet/outlet-filter";
-import { Button, Card } from "@/components/ui/base";
-import { DataTable, Pagination, type Column } from "@/components/ui/data-table";
+import { Button } from "@/components/ui/base";
+import { Combobox } from "@/components/ui/combobox";
+import { type Column } from "@/components/ui/data-table";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/form";
+import { FilteredTable } from "@/components/ui/filtered-table";
+import { Field } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
-import { SearchInput } from "@/components/ui/search-input";
-import { useCheckIn, useCheckOut, useAttendanceRecords } from "@/hooks/use-attendance";
-import { normalizeSearchTerm, useDebouncedValue } from "@bengo-hub/shared-ui-lib/search";
-import { useEmployeeOptions } from "@/hooks/use-employee-options";
-import { normalizeList } from "@/lib/api/drf";
-import { type AttendanceRecord } from "@/lib/api/attendance";
-import { PAGE_SIZE } from "@/lib/hrm";
-import { formatDate, formatTime } from "@/lib/utils";
-import { useParams } from "next/navigation";
+import { useAppPermissions } from "@/hooks/use-app-permissions";
+import { useAttendanceRecords, useAttendanceStaff, useCheckIn, useCheckOut } from "@/hooks/use-attendance";
+import { useFilters } from "@/hooks/use-filters";
+import { useOutletOptions } from "@/hooks/use-option-hooks";
+import { PEOPLE, usePeopleFields } from "@/hooks/use-people-fields";
+import { attendanceApi, type AttendanceRecord } from "@/lib/api/attendance";
+import { type FilterField } from "@/lib/filters";
+import { formatDate, formatTime } from "@/lib/format";
+import { type PrintColumn } from "@/lib/print-sheet";
 
 const VIEW = "hrm.attendance.view";
 const MANAGE = "hrm.attendance.manage";
 
-const timePart = (v?: string) => formatTime(v);
+const STATUSES = [
+  { value: "present", label: "Present" },
+  { value: "late", label: "Late" },
+  { value: "half-day", label: "Half day" },
+  { value: "absent", label: "Absent" },
+];
+const STATUS_LABELS = Object.fromEntries(STATUSES.map((s) => [s.value, s.label]));
+
+const PRINT_COLUMNS: PrintColumn<AttendanceRecord>[] = [
+  { header: "Staff number", text: (r) => r.employee_number as string | undefined, width: 1.3 },
+  { header: "Name", text: (r) => r.employee_name, width: 1.8 },
+  { header: "Date", text: (r) => formatDate(r.date), width: 1.2 },
+  { header: "In", text: (r) => (r.check_in ? formatTime(r.check_in) : ""), center: true },
+  { header: "Out", text: (r) => (r.check_out ? formatTime(r.check_out) : ""), center: true },
+  { header: "Hours", text: (r) => r.hours_worked, number: true },
+  { header: "Status", text: (r) => STATUS_LABELS[r.status ?? ""] ?? r.status },
+];
 
 export default function AttendanceRecordsPage() {
-  const orgSlug = (useParams()?.orgSlug as string) ?? "";
-  const [search, setSearch] = useState("");
-  const [date, setDate] = useState("");
-  const [page, setPage] = useState(1);
-  const debounced = useDebouncedValue(normalizeSearchTerm(search));
+  const { hasPermission } = useAppPermissions();
+  const filters = useFilters({ ...PEOPLE, status: "", from: "", to: "" });
+  // Without the view permission the list holds the person's own records only.
+  const people = usePeopleFields(hasPermission(VIEW));
+  const fields: FilterField[] = [...people, { kind: "period", label: "Period" }, { kind: "choice", key: "status", label: "Status", options: STATUSES }];
+  const query = useAttendanceRecords(filters.list);
 
-  const params = useMemo(
-    () => ({ page, page_size: PAGE_SIZE, search: debounced || undefined, date: date || undefined }),
-    [page, debounced, date],
-  );
-  const { data, isLoading, error, refetch } = useAttendanceRecords(params);
-  const { results, count } = normalizeList<AttendanceRecord>(data);
-
-  const { options: employees } = useEmployeeOptions();
-  const checkIn = useCheckIn();
   const checkOut = useCheckOut();
   const [checkInOpen, setCheckInOpen] = useState(false);
-  const [employeeId, setEmployeeId] = useState("");
   const [correcting, setCorrecting] = useState<CorrectionSeed | null>(null);
 
   const columns: Column<AttendanceRecord>[] = [
@@ -54,10 +62,10 @@ export default function AttendanceRecordsPage() {
       cell: (r) => <span className="font-medium">{r.employee_name || r.employee || "—"}</span>,
     },
     { header: "Date", cell: (r) => formatDate(r.date) },
-    { header: "Check In", cell: (r) => timePart(r.check_in) },
-    { header: "Check Out", cell: (r) => timePart(r.check_out) },
+    { header: "Check In", cell: (r) => formatTime(r.check_in) },
+    { header: "Check Out", cell: (r) => formatTime(r.check_out) },
     { header: "Hours", cell: (r) => r.hours_worked ?? "—" },
-    { header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
+    { header: "Status", cell: (r) => <StatusBadge status={r.status} labels={STATUS_LABELS} /> },
     {
       header: "",
       headerClassName: "text-right",
@@ -98,86 +106,86 @@ export default function AttendanceRecordsPage() {
         subtitle="Daily check-in / check-out logs"
         actions={
           <PermissionGate permission={MANAGE}>
-            <Button size="sm" onClick={() => { setEmployeeId(""); setCheckInOpen(true); }}>
+            <Button size="sm" onClick={() => setCheckInOpen(true)}>
               <LogIn className="mr-1.5 size-4" /> Check In
             </Button>
           </PermissionGate>
         }
       />
-      <Card>
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          {/* Without the view permission the list holds the person's own records only. */}
-          <PermissionGate permission={VIEW}>
-            <SearchInput
-              value={search}
-              onChange={(v) => {
-                setSearch(v);
-                setPage(1);
-              }}
-              placeholder="Search employee…"
-              className="min-w-[220px] flex-1"
-            />
-            <OutletFilter tenantSlug={orgSlug} />
-          </PermissionGate>
-          <Input
-            type="date"
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setPage(1);
-            }}
-            className="w-auto"
-          />
-        </div>
-        <DataTable
-          columns={columns}
-          rows={results}
-          rowKey={(r) => r.id}
-          isLoading={isLoading}
-          error={error}
-          onRetry={refetch}
-          emptyTitle="No attendance records"
-          emptyDescription="Records appear here as employees clock in and out."
-        />
-        {results.length > 0 && (
-          <div className="border-t border-border">
-            <Pagination page={page} pageSize={PAGE_SIZE} total={count} onPageChange={setPage} />
-          </div>
-        )}
-      </Card>
+      <FilteredTable
+        filters={filters}
+        fields={fields}
+        noun="record"
+        query={query}
+        print={{ title: "Attendance records", columns: PRINT_COLUMNS, load: attendanceApi.records.list }}
+        columns={columns}
+        rowKey={(r) => r.id}
+        emptyTitle="No attendance records"
+        emptyDescription="Records appear here as employees clock in and out."
+      />
 
+      {checkInOpen && <CheckInDialog onClose={() => setCheckInOpen(false)} />}
+      {correcting && <RegularisationDialog seed={correcting} onClose={() => setCorrecting(null)} />}
+    </div>
+  );
+}
+
+/** Checks somebody in by hand. The staff to choose from are those of one outlet. */
+function CheckInDialog({ onClose }: { onClose: () => void }) {
+  const { options: outlets, defaultId } = useOutletOptions();
+  const [chosenOutlet, setChosenOutlet] = useState("");
+  const [employeeId, setEmployeeId] = useState("");
+  const outletId = chosenOutlet || defaultId;
+  const { data: staff = [], isLoading } = useAttendanceStaff(outletId);
+  const checkIn = useCheckIn();
+  const employees = staff.map((s) => ({ value: s.id, label: s.employee_number ? `${s.name} (${s.employee_number})` : s.name }));
+  return (
       <Dialog
-        open={checkInOpen}
-        onClose={() => setCheckInOpen(false)}
+        open
+        onClose={onClose}
         title="Check In Employee"
         description="Records a check-in for the selected employee at the current time."
         footer={
           <>
-            <Button variant="outline" size="sm" onClick={() => setCheckInOpen(false)} disabled={checkIn.isPending}>
+            <Button variant="outline" size="sm" onClick={onClose} disabled={checkIn.isPending}>
               Cancel
             </Button>
             <Button
               size="sm"
               disabled={!employeeId || checkIn.isPending}
-              onClick={() => checkIn.mutate({ employee_id: employeeId }, { onSuccess: () => setCheckInOpen(false) })}
+              onClick={() => checkIn.mutate({ employee_id: employeeId, outlet_id: outletId || undefined }, { onSuccess: onClose })}
             >
               {checkIn.isPending ? "Checking in…" : "Check In"}
             </Button>
           </>
         }
       >
-        <Field label="Employee" required>
-          <Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">Select employee…</option>
-            {employees.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className="space-y-4">
+          {outlets.length > 1 && (
+            <Field label="Outlet" htmlFor="check-in-outlet" required>
+              <Combobox
+                id="check-in-outlet"
+                value={outletId}
+                onChange={(v) => {
+                  setChosenOutlet(v);
+                  setEmployeeId("");
+                }}
+                options={outlets}
+                placeholder="Select outlet"
+              />
+            </Field>
+          )}
+          <Field label="Employee" htmlFor="check-in-employee" required>
+            <Combobox
+              id="check-in-employee"
+              value={employeeId}
+              onChange={setEmployeeId}
+              options={employees}
+              placeholder={isLoading ? "Loading staff" : employees.length ? "Select employee" : "No staff at this outlet"}
+              searchPlaceholder="Search name or staff number"
+            />
+          </Field>
+        </div>
       </Dialog>
-      {correcting && <RegularisationDialog seed={correcting} onClose={() => setCorrecting(null)} />}
-    </div>
   );
 }

@@ -120,12 +120,26 @@ function ChoiceField({ field, value, onChange }: { field: Extract<FilterField, {
     );
 }
 
+interface FilterBarProps {
+    filters: Filters;
+    fields: FilterField[];
+    /** How many rows are left, with what a row is called. */
+    total?: number;
+    noun?: string;
+    plural?: string;
+    /** Shown at the end of the line with the count, such as the print button. */
+    actions?: ReactNode;
+    /** More fields. */
+    children?: ReactNode;
+    className?: string;
+}
+
 /**
  * The filters of a list. Every change applies at once; the line below says how many rows are left and
  * which filters are on, each with its own button to take it off. On a phone the fields fold away
  * behind a "Filters" button and the search box stays.
  */
-export function FilterBar({ filters, fields, total, noun = 'record', children, className }: { filters: Filters; fields: FilterField[]; total?: number; noun?: string; children?: ReactNode; className?: string }) {
+export function FilterBar({ filters, fields, total, noun = 'record', plural = `${noun}s`, actions, children, className }: FilterBarProps) {
     const [open, setOpen] = useState(false);
     const panel = useId();
     const { values, defaults, set, clear } = filters;
@@ -163,11 +177,11 @@ export function FilterBar({ filters, fields, total, noun = 'record', children, c
                     </div>
                 )}
             </div>
-            {(total !== undefined || active.length > 0) && (
+            {(total !== undefined || active.length > 0 || actions) && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     {total !== undefined && (
                         <span aria-live="polite" className="font-medium text-foreground">
-                            {total.toLocaleString('en-KE')} {total === 1 ? noun : `${noun}s`}
+                            {total.toLocaleString('en-KE')} {total === 1 ? noun : plural}
                         </span>
                     )}
                     {active.map((f) => (
@@ -186,6 +200,7 @@ export function FilterBar({ filters, fields, total, noun = 'record', children, c
                             Clear filters
                         </button>
                     )}
+                    {actions && <span className="ml-auto flex items-center gap-2">{actions}</span>}
                 </div>
             )}
         </div>

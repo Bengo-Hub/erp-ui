@@ -9,15 +9,18 @@ import { DayBrush, DayButton, DayPicker, type DayPick } from '@/components/atten
 import { Button, Card } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { PageHeader } from '@/components/ui/page-header';
+import { PrintMenu } from '@/components/ui/print-menu';
 import { SearchInput } from '@/components/ui/search-input';
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/states';
 import { IconButton } from '@/components/ui/tooltip';
 import { useChangePlanner, usePlannerResolve, useWorkShifts } from '@/hooks/use-attendance';
 import { type PlannerCell, type PlannerCellInput, type StaffMember, type WorkShift } from '@/lib/api/attendance';
 import { normalizeList } from '@/lib/api/drf';
+import { outletFact } from '@/lib/api/print';
 import { todayISO } from '@/lib/format';
 import { addDays, dayLabel, mondayOf } from '@/lib/iso-date';
 import { covers, usableShifts, type DayPlan } from '@/lib/roster';
+import { planTables, shiftNotes } from '@/lib/roster-print';
 import { dayColor } from '@/lib/shift-colors';
 import { cn } from '@/lib/utils';
 import { useOutletFilterStore } from '@/store/outlet-filter';
@@ -97,6 +100,19 @@ export default function ShiftPlannerPage() {
                                 This week
                             </Button>
                         </div>
+                        <PrintMenu
+                            disabled={!staff.length}
+                            sheet={() => ({
+                                title: 'Shift plan',
+                                meta: [...outletFact(), ['Week', `${dayLabel(days[0])} to ${dayLabel(days[6])}`], ['People', String(staff.length)]],
+                                tables: planTables(
+                                    staff.map((p) => ({ name: p.name, days: days.map((d) => cellDay(cells.get(`${p.id}|${d}`))) })),
+                                    days[0],
+                                    shifts
+                                ),
+                                notes: shiftNotes(shifts)
+                            })}
+                        />
                     </>
                 }
             />

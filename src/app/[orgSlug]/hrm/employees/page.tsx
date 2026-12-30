@@ -3,41 +3,48 @@
 import { Eye, ListOrdered, Pencil, Plus, Trash2, Upload, UserRoundCheck, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
-import { OutletFilter } from '@/components/outlet/outlet-filter';
 import { Badge, Button } from '@/components/ui/base';
-import { Card } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { DataTable, Pagination, type Column } from '@/components/ui/data-table';
-import { Select } from '@/components/ui/form';
+import { type Column } from '@/components/ui/data-table';
+import { FilteredTable } from '@/components/ui/filtered-table';
 import { PageHeader } from '@/components/ui/page-header';
-import { SearchInput } from '@/components/ui/search-input';
 import { IconButton } from '@/components/ui/tooltip';
-import { normalizeSearchTerm, useDebouncedValue } from '@bengo-hub/shared-ui-lib/search';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useDeleteEmployee, useEmployees, useRenumberEmployees, useSyncStaff } from '@/hooks/use-employees';
-import { useDepartments } from '@/hooks/use-hrm-settings';
-import { normalizeList } from '@/lib/api/drf';
-import { type Employee } from '@/lib/api/employees';
-import { employeeName, PAGE_SIZE, relationLabel } from '@/lib/hrm';
-import { useOutletFilterStore } from '@/store/outlet-filter';
+import { useFilters } from '@/hooks/use-filters';
+import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
+import { employeesApi, type Employee } from '@/lib/api/employees';
+import { type FilterField } from '@/lib/filters';
+import { employeeName, relationLabel } from '@/lib/hrm';
+import { type PrintColumn } from '@/lib/print-sheet';
 
 import { EmployeeFormDialog } from './_employee-form-dialog';
 import { GovernanceBadges } from './_governance-badges';
 import { ImportEmployeesDialog } from './_import-dialog';
 
+const STATUSES = [
+    { value: 'active', label: 'Working here' },
+    { value: 'terminated', label: 'Left' }
+];
+
+const PRINT_COLUMNS: PrintColumn<Employee>[] = [
+    { header: 'Staff number', text: (e) => e.employee_number, width: 1.2 },
+    { header: 'Name', text: employeeName, width: 1.8 },
+    { header: 'Job title', text: (e) => relationLabel(e.job_title, e.job_title_name), width: 1.5 },
+    { header: 'Department', text: (e) => relationLabel(e.department, e.department_name), width: 1.2 },
+    { header: 'Reports to', text: (e) => e.reports_to_name, width: 1.5 },
+    { header: 'Type', text: (e) => e.employment_type },
+    { header: 'Phone', text: (e) => e.phone_number, width: 1.2 }
+];
+
 export default function EmployeesPage() {
     const params = useParams();
     const router = useRouter();
     const orgSlug = params?.orgSlug as string;
-    const selectedOutlet = useOutletFilterStore((s) => s.selectedOutlet);
 
-    const [search, setSearch] = useState('');
-    const [department, setDepartment] = useState('');
-    const [status, setStatus] = useState('');
-    const [page, setPage] = useState(1);
     const [importOpen, setImportOpen] = useState(false);
     const [confirmRenumber, setConfirmRenumber] = useState(false);
     const syncStaff = useSyncStaff();
@@ -48,25 +55,10 @@ export default function EmployeesPage() {
     const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
     const del = useDeleteEmployee();
-    const debouncedSearch = useDebouncedValue(normalizeSearchTerm(search));
 
-    const queryParams = useMemo(
-        () => ({
-            page,
-            page_size: PAGE_SIZE,
-            search: debouncedSearch || undefined,
-            department: department || undefined,
-            employment_status: status || undefined,
-            // outlet header is applied automatically by the OutletFilter; include id for safety.
-            outlet: selectedOutlet?.id || undefined
-        }),
-        [page, debouncedSearch, department, status, selectedOutlet]
-    );
-
-    const { data, isLoading, error, refetch } = useEmployees(queryParams);
-    const { data: deptData } = useDepartments();
-    const { results: employees, count } = normalizeList<Employee>(data);
-    const departments = normalizeList(deptData).results;
+    const filters = useFilters({ ...PEOPLE, employment_status: 'active' });
+    const fields: FilterField[] = [...usePeopleFields(), { kind: 'choice', key: 'employment_status', label: 'Status', options: STATUSES, anyLabel: 'Current and left' }];
+    const query = useEmployees(filters.list);
 
     const columns: Column<Employee>[] = [
         {
@@ -126,12 +118,6 @@ export default function EmployeesPage() {
         }
     ];
 
-    // Reset to page 1 whenever a filter changes.
-    const onFilter = (fn: () => void) => {
-        fn();
-        setPage(1);
-    };
-
     return (
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader
@@ -163,51 +149,25 @@ export default function EmployeesPage() {
                 }
             />
 
-            <Card>
-                <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-                    <SearchInput value={search} onChange={(v) => onFilter(() => setSearch(v))} placeholder="Search name, number, email…" className="min-w-[220px] flex-1" />
-                    <OutletFilter tenantSlug={orgSlug} />
-                    <Select value={department} onChange={(e) => onFilter(() => setDepartment(e.target.value))} className="w-auto min-w-[160px]">
-                        <option value="">All Departments</option>
-                        {departments.map((d) => (
-                            <option key={d.id} value={d.id}>
-                                {d.name}
-                            </option>
-                        ))}
-                    </Select>
-                    <Select value={status} onChange={(e) => onFilter(() => setStatus(e.target.value))} className="w-auto min-w-[140px]">
-                        <option value="">All Statuses</option>
-                        <option value="active">Active</option>
-                        <option value="on_leave">On Leave</option>
-                        <option value="suspended">Suspended</option>
-                        <option value="terminated">Terminated</option>
-                    </Select>
-                </div>
-
-                <DataTable
-                    columns={columns}
-                    rows={employees}
-                    rowKey={(e) => e.id}
-                    isLoading={isLoading}
-                    error={error}
-                    onRetry={refetch}
-                    emptyTitle="No employees found"
-                    emptyDescription="Try adjusting your filters, or add your first employee."
-                    emptyAction={
-                        <PermissionGate permission="add_employee">
-                            <Button size="sm" onClick={() => setFormOpen(true)}>
-                                <Users className="mr-1.5 size-4" /> Add Employee
-                            </Button>
-                        </PermissionGate>
-                    }
-                    onRowClick={(e) => router.push(`/${orgSlug}/hrm/employees/${e.id}`)}
-                />
-                {employees.length > 0 && (
-                    <div className="border-t border-border">
-                        <Pagination page={page} pageSize={PAGE_SIZE} total={count} onPageChange={setPage} />
-                    </div>
-                )}
-            </Card>
+            <FilteredTable
+                filters={filters}
+                fields={fields}
+                noun="employee"
+                query={query}
+                print={{ title: 'Staff list', columns: PRINT_COLUMNS, load: employeesApi.list }}
+                columns={columns}
+                rowKey={(e) => e.id}
+                emptyTitle="No employees yet"
+                emptyDescription="Add your first employee, or import a list."
+                emptyAction={
+                    <PermissionGate permission="add_employee">
+                        <Button size="sm" onClick={() => setFormOpen(true)}>
+                            <Users className="mr-1.5 size-4" /> Add Employee
+                        </Button>
+                    </PermissionGate>
+                }
+                onRowClick={(e) => router.push(`/${orgSlug}/hrm/employees/${e.id}`)}
+            />
 
             <ImportEmployeesDialog open={importOpen} onClose={() => setImportOpen(false)} />
             <ConfirmDialog

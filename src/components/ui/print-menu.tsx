@@ -32,7 +32,7 @@ export function PrintMenu({ sheet, disabled, label = 'Print' }: { sheet: () => P
     const [busy, setBusy] = useState(false);
     const anchorRef = useRef<HTMLSpanElement | null>(null);
 
-    const build = async (format: PrintFormat, use: (blob: Blob, fileName: string) => Promise<void> | void) => {
+    const build = async (format: PrintFormat, deliver: (blob: Blob, fileName: string) => Promise<void> | void) => {
         setOpen(false);
         setBusy(true);
         try {
@@ -42,7 +42,7 @@ export function PrintMenu({ sheet, disabled, label = 'Print' }: { sheet: () => P
                 return;
             }
             const { blob, fileName } = await printSheet(content, format);
-            await use(blob, fileName);
+            await deliver(blob, fileName);
         } catch (err) {
             toast.error(extractApiError(err, 'The file could not be made. Try again.'));
         } finally {
@@ -77,7 +77,7 @@ export function PrintMenu({ sheet, disabled, label = 'Print' }: { sheet: () => P
 
     return (
         <span ref={anchorRef} className="inline-flex">
-            <Button type="button" variant="outline" disabled={disabled || busy} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <Button type="button" variant="outline" size="sm" disabled={disabled || busy} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
                 {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : <Printer className="mr-2 size-4" aria-hidden />}
                 {busy ? 'Preparing' : label}
                 <ChevronDown className="ml-1.5 size-3.5 opacity-60" aria-hidden />
