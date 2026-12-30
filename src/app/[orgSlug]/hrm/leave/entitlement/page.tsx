@@ -2,35 +2,46 @@
 
 import { CrudManager, type CrudFieldDef } from "@/components/crud/crud-manager";
 import { type Column } from "@/components/ui/data-table";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PrintMenu } from "@/components/ui/print-menu";
 import { useEmployeeOptions } from "@/hooks/use-employee-options";
-import {
-  useDeleteLeaveEntitlement,
-  useLeaveCategories,
-  useLeaveEntitlements,
-  useSaveLeaveEntitlement,
-} from "@/hooks/use-leave";
+import { useFilters } from "@/hooks/use-filters";
+import { useDeleteLeaveEntitlement, useLeaveEntitlements, useSaveLeaveEntitlement } from "@/hooks/use-leave";
+import { useLeaveTypeOptions } from "@/hooks/use-option-hooks";
+import { PEOPLE, usePeopleFields } from "@/hooks/use-people-fields";
 import { normalizeList } from "@/lib/api/drf";
-import { type LeaveCategory, type LeaveEntitlement } from "@/lib/api/leave";
+import { leaveApi, type LeaveEntitlement } from "@/lib/api/leave";
+import { listSheet } from "@/lib/api/print";
+import { recentYears, type FilterField } from "@/lib/filters";
+import { todayISO } from "@/lib/format";
+import { PAGE_SIZE } from "@/lib/hrm";
+import { type PrintColumn } from "@/lib/print-sheet";
+
+const PRINT_COLUMNS: PrintColumn<LeaveEntitlement>[] = [
+  { header: "Name", text: (e) => e.employee_name, width: 1.8 },
+  { header: "Leave type", text: (e) => e.leave_category_name, width: 1.4 },
+  { header: "Year", text: (e) => e.year, center: true },
+  { header: "Days", text: (e) => e.days, number: true },
+];
 
 export default function LeaveEntitlementPage() {
-  const { data, isLoading, error, refetch } = useLeaveEntitlements();
   const { options: employees } = useEmployeeOptions();
-  const { data: catData } = useLeaveCategories({ page_size: 200 });
-  const categories = normalizeList<LeaveCategory>(catData).results;
+  const { options: types } = useLeaveTypeOptions();
+  const filters = useFilters({ ...PEOPLE, category_id: "", year: "" });
+  const filterFields: FilterField[] = [
+    ...usePeopleFields(),
+    { kind: "choice", key: "category_id", label: "Leave type", options: types },
+    { kind: "choice", key: "year", label: "Year", options: recentYears(todayISO()) },
+  ];
+  const { data, isLoading, error, refetch } = useLeaveEntitlements(filters.list);
   const save = useSaveLeaveEntitlement();
   const del = useDeleteLeaveEntitlement();
-  const rows = normalizeList<LeaveEntitlement>(data).results;
+  const { results: rows, count } = normalizeList<LeaveEntitlement>(data);
 
   const fields: CrudFieldDef[] = [
-    { name: "employee", label: "Employee", type: "select", options: employees, required: true },
-    {
-      name: "leave_category",
-      label: "Leave Type",
-      type: "select",
-      required: true,
-      options: categories.map((c) => ({ value: String(c.id), label: c.name ?? `#${c.id}` })),
-    },
+    { name: "employee", label: "Employee", type: "combobox", options: employees, required: true },
+    { name: "leave_category", label: "Leave Type", type: "select", options: types, required: true },
     { name: "days", label: "Days", type: "number", step: "0.5", required: true },
     { name: "year", label: "Year", type: "number" },
   ];
@@ -57,7 +68,22 @@ export default function LeaveEntitlementPage() {
         onRetry={refetch}
         entityLabel="Entitlement"
         perms={{ add: "add_leaveentitlement", change: "change_leaveentitlement", delete: "delete_leaveentitlement" }}
-        emptyDescription="No leave entitlements have been allocated."
+        toolbar={
+          <FilterBar
+            filters={filters}
+            fields={filterFields}
+            total={data ? count : undefined}
+            noun="entitlement"
+            actions={
+              <PrintMenu
+                disabled={!count}
+                sheet={listSheet({ title: "Leave entitlements", noun: "Entitlements", fields: filterFields, values: filters.values, columns: PRINT_COLUMNS, load: leaveApi.listEntitlements })}
+              />
+            }
+          />
+        }
+        pagination={{ page: filters.page, pageSize: PAGE_SIZE, total: count, onPageChange: filters.setPage }}
+        emptyDescription="No leave entitlements here. Add one, or take off a filter."
         toForm={(e) => ({
           // erp-api names them employee_id and category_id.
           employee: e?.employee ?? e?.employee_id ?? "",

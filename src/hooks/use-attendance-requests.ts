@@ -3,13 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { approvalDecisionApi, overtimeRequestsApi, regularisationsApi, type OvertimeInput, type RegularisationInput, type RequestFilters } from '@/lib/api/attendance-requests';
+import { approvalDecisionApi, overtimeRequestsApi, regularisationsApi, type OvertimeInput, type RegularisationInput } from '@/lib/api/attendance-requests';
+import { type ListParams } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
 
 const REG = ['attendance-regularisations'];
 const OT = ['attendance-overtime-requests'];
 
-export function useRegularisations(filters: RequestFilters) {
+export function useRegularisations(filters: ListParams) {
     return useQuery({
         queryKey: [...REG, filters],
         queryFn: () => regularisationsApi.list(filters),
@@ -29,7 +30,7 @@ export function useCreateRegularisation() {
     });
 }
 
-export function useOvertimeRequests(filters: RequestFilters) {
+export function useOvertimeRequests(filters: ListParams) {
     return useQuery({
         queryKey: [...OT, filters],
         queryFn: () => overtimeRequestsApi.list(filters),

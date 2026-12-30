@@ -5,7 +5,7 @@
  */
 
 import { apiClient } from '@/lib/api/client';
-import { type Paginated } from '@/lib/api/drf';
+import { type ListParams, type Paginated } from '@/lib/api/drf';
 import { emptyPage, orFallback } from '@/lib/api/not-found';
 import { type GeoMode } from '@/lib/api/attendance-self';
 
@@ -85,24 +85,15 @@ export interface OvertimeInput {
     reason: string;
 }
 
-export interface RequestFilters {
-    status?: string;
-    from?: string;
-    to?: string;
-    employee_id?: string;
-    page?: number;
-    limit?: number;
-}
-
-const list = <T>(url: string, params?: object) => orFallback(apiClient.get<Paginated<T>>(url, params), emptyPage<T>());
+const list = <T>(url: string, params?: ListParams) => orFallback(apiClient.get<Paginated<T>>(url, params), emptyPage<T>());
 
 export const regularisationsApi = {
-    list: (params?: RequestFilters) => list<Regularisation>(`${ATT}/regularisations`, params),
+    list: (params?: ListParams) => list<Regularisation>(`${ATT}/regularisations`, params),
     create: (data: RegularisationInput) => apiClient.post<Regularisation>(`${ATT}/regularisations`, data)
 };
 
 export const overtimeRequestsApi = {
-    list: (params?: RequestFilters) => list<OvertimeRequest>(`${ATT}/overtime-requests`, params),
+    list: (params?: ListParams) => list<OvertimeRequest>(`${ATT}/overtime-requests`, params),
     create: (data: OvertimeInput) => apiClient.post<OvertimeRequest>(`${ATT}/overtime-requests`, data)
 };
 

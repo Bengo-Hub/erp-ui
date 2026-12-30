@@ -25,6 +25,7 @@ jobs:
           - { name: Types, run: pnpm exec tsc --noEmit -p . }
           - { name: Lint, run: pnpm exec eslint src node-tests --quiet }
           - { name: Unit tests, run: pnpm test }
+          - { name: Build, run: pnpm build }
     name: ${{ matrix.name }}
     env:
       # The action's own store lies inside a node_modules folder. The packages we install from GitHub

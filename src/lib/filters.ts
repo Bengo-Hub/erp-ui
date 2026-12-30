@@ -45,6 +45,12 @@ export function periodsOf(today: string, ahead = false): Period[] {
     return [...past, { id: 'next-week', label: 'Next week', from: addDays(week, 7), to: addDays(week, 13) }, { id: 'next-month', label: 'Next month', from: nextMonth, to: monthEndOf(nextMonth) }];
 }
 
+/** Next year, this year and the four before it, to choose one. */
+export function recentYears(today: string): FilterOption[] {
+    const next = Number(today.slice(0, 4)) + 1;
+    return Array.from({ length: 6 }, (_, i) => String(next - i)).map((year) => ({ value: year, label: year }));
+}
+
 /** The keys a field keeps its value under. */
 const keysOf = (field: FilterField): string[] => (field.kind === 'period' ? ['from', 'to'] : [field.key]);
 

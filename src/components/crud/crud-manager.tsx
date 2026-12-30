@@ -113,6 +113,8 @@ interface CrudManagerProps<T extends { id: number | string }> {
     rowActions?: (row: T) => ReactNode;
     /** Title of the edit dialog for a row (default "Edit {entityLabel}"). */
     editTitle?: (row: T) => string;
+    /** Shown between the heading and the table, such as a filter bar. */
+    toolbar?: ReactNode;
 }
 
 /** Reusable list + dialog-form CRUD surface for simple named records. */
@@ -136,7 +138,8 @@ export function CrudManager<T extends { id: number | string }>({
     canEdit,
     canDelete,
     rowActions,
-    editTitle
+    editTitle,
+    toolbar
 }: CrudManagerProps<T>) {
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editing, setEditing] = useState<T | null>(null);
@@ -194,6 +197,7 @@ export function CrudManager<T extends { id: number | string }>({
                     </Button>
                 </PermissionGate>
             </div>
+            {toolbar}
 
             <DataTable columns={[...columns, actionColumn]} rows={rows} rowKey={rowKey} isLoading={isLoading} error={error} onRetry={onRetry} emptyTitle={`No ${entityLabel.toLowerCase()}s yet`} emptyDescription={emptyDescription} />
 

@@ -1,7 +1,7 @@
 /** Piece-rate pay: rates per operation or item, and daily output per employee with QC rejects. */
 
 import { apiClient } from "@/lib/api/client";
-import { type Paginated } from "@/lib/api/drf";
+import { type ListParams, type Paginated } from "@/lib/api/drf";
 import { emptyPage, orFallback } from "@/lib/api/not-found";
 
 const PAY = "/hrm/payroll";
@@ -49,16 +49,6 @@ export interface PieceOutputInput {
   note?: string;
 }
 
-export interface OutputFilters {
-  from?: string;
-  to?: string;
-  employee_id?: string;
-  piece_rate_id?: string;
-  status?: string;
-  page?: number;
-  limit?: number;
-}
-
 export const pieceRatesApi = {
   list: (params?: object) => orFallback(apiClient.get<Paginated<PieceRate>>(`${PAY}/piece-rates`, params), emptyPage<PieceRate>()),
   create: (data: PieceRateInput) => apiClient.post<PieceRate>(`${PAY}/piece-rates`, data),
@@ -67,7 +57,7 @@ export const pieceRatesApi = {
 };
 
 export const pieceOutputsApi = {
-  list: (params?: OutputFilters) =>
+  list: (params?: ListParams) =>
     orFallback(apiClient.get<Paginated<PieceOutput>>(`${PAY}/piece-outputs`, params), emptyPage<PieceOutput>()),
   create: (data: PieceOutputInput) => apiClient.post<PieceOutput>(`${PAY}/piece-outputs`, data),
   review: (ids: string[], action: "approve" | "reject") =>

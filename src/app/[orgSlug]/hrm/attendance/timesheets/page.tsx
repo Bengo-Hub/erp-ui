@@ -1,54 +1,62 @@
 'use client';
 
 import { Plus, Send } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { ApprovalActions } from '@/components/hrm/approval-actions';
 import { StatusBadge } from '@/components/hrm/status-badge';
 import { PermissionGate } from '@/components/auth/permission-gate';
-import { Button, Card } from '@/components/ui/base';
-import { DataTable, Pagination, type Column } from '@/components/ui/data-table';
+import { Button } from '@/components/ui/base';
+import { type Column } from '@/components/ui/data-table';
 import { Dialog } from '@/components/ui/dialog';
+import { FilteredTable } from '@/components/ui/filtered-table';
 import { Field, Input, Select } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { Tabs } from '@/components/ui/tabs';
 import { IconButton } from '@/components/ui/tooltip';
-import { useEmployeeOptions } from '@/hooks/use-employee-options';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useApproveTimesheet, useRejectTimesheet, useSaveTimesheet, useSubmitTimesheet, useTimesheets } from '@/hooks/use-attendance';
-import { normalizeList } from '@/lib/api/drf';
-import { type Timesheet } from '@/lib/api/attendance';
-import { PAGE_SIZE } from '@/lib/hrm';
-import { formatDate } from '@/lib/utils';
+import { useEmployeeOptions } from '@/hooks/use-employee-options';
+import { useFilters } from '@/hooks/use-filters';
+import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
+import { attendanceApi, type Timesheet } from '@/lib/api/attendance';
+import { type FilterField } from '@/lib/filters';
+import { formatDate } from '@/lib/format';
+import { type PrintColumn } from '@/lib/print-sheet';
+
+const VIEW = 'hrm.attendance.view';
+
+const STATUSES = [
+    { value: 'draft', label: 'Draft' },
+    { value: 'submitted', label: 'Waiting for approval' },
+    { value: 'approved', label: 'Approved' },
+    { value: 'rejected', label: 'Rejected' }
+];
+
+const periodOf = (t: Timesheet) => `${formatDate(t.period_start ?? t.start_date)} – ${formatDate(t.period_end ?? t.end_date)}`;
+
+const PRINT_COLUMNS: PrintColumn<Timesheet>[] = [
+    { header: 'Staff number', text: (t) => t.employee_number, width: 1.2 },
+    { header: 'Name', text: (t) => t.employee_name, width: 1.6 },
+    { header: 'Period', text: periodOf, width: 1.8 },
+    { header: 'Hours', text: (t) => t.total_hours, number: true },
+    { header: 'Status', text: (t) => t.status }
+];
 
 export default function TimesheetsPage() {
     const { options: employees } = useEmployeeOptions();
-    const [tab, setTab] = useState<'all' | 'approvals'>('all');
-    const [page, setPage] = useState(1);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [form, setForm] = useState({ employee: '', period_start: '', period_end: '' });
 
-    const params = useMemo(
-        () => ({
-            page,
-            page_size: PAGE_SIZE,
-            status: tab === 'approvals' ? 'submitted' : undefined
-        }),
-        [page, tab]
-    );
-    const { data, isLoading, error, refetch } = useTimesheets(params);
+    const { hasPermission } = useAppPermissions();
+    const filters = useFilters({ ...PEOPLE, status: '', from: '', to: '' });
+    const people = usePeopleFields(hasPermission(VIEW));
+    const fields: FilterField[] = [...people, { kind: 'period', label: 'Period' }, { kind: 'choice', key: 'status', label: 'Status', options: STATUSES }];
+    const query = useTimesheets(filters.list);
     const save = useSaveTimesheet();
     const submit = useSubmitTimesheet();
     const approve = useApproveTimesheet();
     const reject = useRejectTimesheet();
-    const { results, count } = normalizeList<Timesheet>(data);
-
-    const empName = useMemo(() => {
-        const m = new Map(employees.map((o) => [o.value, o.label]));
-        return (t: Timesheet) => {
-            const id = String(t.employee_id ?? t.employee ?? '');
-            return t.employee_name || (id ? m.get(id) : undefined) || '—';
-        };
-    }, [employees]);
 
     const isPending = (t: Timesheet) => ['submitted', 'pending'].includes((t.status || '').toLowerCase());
     const isDraft = (t: Timesheet) => ['draft', ''].includes((t.status || '').toLowerCase());
@@ -58,12 +66,12 @@ export default function TimesheetsPage() {
             header: 'Employee',
             cell: (t) => (
                 <div>
-                    <span className="font-medium">{empName(t)}</span>
+                    <span className="font-medium">{t.employee_name || '—'}</span>
                     {t.employee_number ? <span className="block text-xs text-muted-foreground">{t.employee_number}</span> : null}
                 </div>
             )
         },
-        { header: 'Period', cell: (t) => `${formatDate(t.period_start ?? t.start_date)} – ${formatDate(t.period_end ?? t.end_date)}` },
+        { header: 'Period', cell: periodOf },
         { header: 'Total Hours', cell: (t) => t.total_hours ?? '—' },
         { header: 'Status', cell: (t) => <StatusBadge status={t.status} /> },
         {
@@ -127,39 +135,32 @@ export default function TimesheetsPage() {
                 }
             />
 
-            <Card>
-                {/* Without the view permission the list holds the person's own timesheets only. */}
-                <PermissionGate permission="hrm.attendance.view">
-                    <div className="border-b border-border px-4 pt-2">
-                        <Tabs
-                            tabs={[
-                                { key: 'all', label: 'All Timesheets' },
-                                { key: 'approvals', label: 'Approvals Queue' }
-                            ]}
-                            active={tab}
-                            onChange={(k) => {
-                                setTab(k as 'all' | 'approvals');
-                                setPage(1);
-                            }}
-                        />
-                    </div>
-                </PermissionGate>
-                <DataTable
-                    columns={columns}
-                    rows={results}
-                    rowKey={(t) => t.id}
-                    isLoading={isLoading}
-                    error={error}
-                    onRetry={refetch}
-                    emptyTitle={tab === 'approvals' ? 'Nothing to approve' : 'No timesheets'}
-                    emptyDescription={tab === 'approvals' ? 'There are no submitted timesheets awaiting approval.' : 'Create a timesheet to start logging hours.'}
-                />
-                {results.length > 0 && (
-                    <div className="border-t border-border">
-                        <Pagination page={page} pageSize={PAGE_SIZE} total={count} onPageChange={setPage} />
-                    </div>
-                )}
-            </Card>
+            <FilteredTable
+                header={
+                    // Without the view permission the list holds the person's own timesheets only.
+                    <PermissionGate permission={VIEW}>
+                        <div className="border-b border-border px-4 pt-2">
+                            <Tabs
+                                tabs={[
+                                    { key: '', label: 'All Timesheets' },
+                                    { key: 'submitted', label: 'Approvals Queue' }
+                                ]}
+                                active={filters.values.status === 'submitted' ? 'submitted' : ''}
+                                onChange={(status) => filters.set({ status })}
+                            />
+                        </div>
+                    </PermissionGate>
+                }
+                filters={filters}
+                fields={fields}
+                noun="timesheet"
+                query={query}
+                print={{ title: 'Timesheets', columns: PRINT_COLUMNS, load: attendanceApi.timesheets.list }}
+                columns={columns}
+                rowKey={(t) => t.id}
+                emptyTitle="No timesheets"
+                emptyDescription="Create a timesheet to start logging hours."
+            />
 
             <Dialog
                 open={dialogOpen}

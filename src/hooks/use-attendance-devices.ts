@@ -9,11 +9,10 @@ import {
   devicePinApi,
   devicesApi,
   punchesApi,
-  type AccessFilters,
   type DeviceCommandType,
   type DeviceInput,
-  type PunchFilters,
 } from "@/lib/api/attendance-devices";
+import { type ListParams } from "@/lib/api/drf";
 import { extractApiError } from "@/lib/api/error";
 
 const DEVICES = ["attendance-devices"];
@@ -76,7 +75,13 @@ export function useSendDeviceCommand() {
   });
 }
 
-export function usePunches(filters: PunchFilters) {
+/** The devices, stations included, to choose one in a filter. */
+export function useDeviceOptions() {
+  const { data } = useDevices({ limit: 200 });
+  return (data?.data ?? []).map((d) => ({ value: d.id, label: d.name }));
+}
+
+export function usePunches(filters: ListParams) {
   return useQuery({
     queryKey: ["attendance-punches", filters],
     queryFn: () => punchesApi.list(filters),
@@ -84,7 +89,7 @@ export function usePunches(filters: PunchFilters) {
   });
 }
 
-export function useAccessEvents(filters: AccessFilters) {
+export function useAccessEvents(filters: ListParams) {
   return useQuery({
     queryKey: ["attendance-access-events", filters],
     queryFn: () => accessEventsApi.list(filters),

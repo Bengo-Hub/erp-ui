@@ -1,16 +1,29 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-
 import { CrudManager, type CrudFieldDef } from '@/components/crud/crud-manager';
 import { type Column } from '@/components/ui/data-table';
+import { FilterBar } from '@/components/ui/filter-bar';
 import { PageHeader } from '@/components/ui/page-header';
+import { PrintMenu } from '@/components/ui/print-menu';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useDeleteOffDay, useOffDays, useSaveOffDay } from '@/hooks/use-attendance';
 import { useEmployeeOptions } from '@/hooks/use-employee-options';
+import { useFilters } from '@/hooks/use-filters';
+import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
+import { attendanceApi, type OffDay } from '@/lib/api/attendance';
 import { normalizeList } from '@/lib/api/drf';
-import { type OffDay } from '@/lib/api/attendance';
+import { listSheet } from '@/lib/api/print';
+import { type FilterField } from '@/lib/filters';
+import { formatDate } from '@/lib/format';
 import { PAGE_SIZE } from '@/lib/hrm';
-import { formatDate } from '@/lib/utils';
+import { type PrintColumn } from '@/lib/print-sheet';
+
+const PRINT_COLUMNS: PrintColumn<OffDay>[] = [
+    { header: 'Staff number', text: (o) => o.employee_number, width: 1.2 },
+    { header: 'Name', text: (o) => o.employee_name, width: 1.6 },
+    { header: 'Date', text: (o) => formatDate(o.date) },
+    { header: 'Reason', text: (o) => o.reason, width: 2 }
+];
 
 const fields: CrudFieldDef[] = [
     {
@@ -29,24 +42,21 @@ const fields: CrudFieldDef[] = [
 const dateOnly = (v?: string) => (v ? v.slice(0, 10) : '');
 
 export default function OffDaysPage() {
-    const [page, setPage] = useState(1);
-    const { data, isLoading, error, refetch } = useOffDays({ page, page_size: PAGE_SIZE });
-    const { options: employees } = useEmployeeOptions();
+    const { hasPermission } = useAppPermissions();
+    const filters = useFilters({ ...PEOPLE, from: '', to: '' });
+    const people = usePeopleFields(hasPermission('hrm.attendance.view'));
+    const filterFields: FilterField[] = [...people, { kind: 'period', label: 'Period', ahead: true }];
+    const { data, isLoading, error, refetch } = useOffDays(filters.list);
     const save = useSaveOffDay();
     const del = useDeleteOffDay();
     const { results: rows, count } = normalizeList<OffDay>(data);
-
-    const nameOf = useMemo(() => {
-        const m = new Map(employees.map((o) => [o.value, o.label]));
-        return (o: OffDay) => o.employee_name || (o.employee_id ? m.get(String(o.employee_id)) : undefined) || '—';
-    }, [employees]);
 
     const columns: Column<OffDay>[] = [
         {
             header: 'Employee',
             cell: (o) => (
                 <div>
-                    <span className="font-medium">{nameOf(o)}</span>
+                    <span className="font-medium">{o.employee_name || '—'}</span>
                     {o.employee_number ? <span className="block text-xs text-muted-foreground">{o.employee_number}</span> : null}
                 </div>
             )
@@ -67,7 +77,17 @@ export default function OffDaysPage() {
                 onRetry={refetch}
                 entityLabel="Off Day"
                 perms={{ add: 'add_offday', change: 'change_offday', delete: 'delete_offday' }}
-                emptyDescription="No off days granted yet."
+                toolbar={
+                    <FilterBar
+                        filters={filters}
+                        fields={filterFields}
+                        total={data ? count : undefined}
+                        noun="day off"
+                        plural="days off"
+                        actions={<PrintMenu disabled={!count} sheet={listSheet({ title: 'Days off', noun: 'Days off', fields: filterFields, values: filters.values, columns: PRINT_COLUMNS, load: attendanceApi.offDays.list })} />}
+                    />
+                }
+                emptyDescription="No days off here. Add one, or take off a filter."
                 toForm={(o) => ({
                     employee_id: o?.employee_id ?? '',
                     date: dateOnly(o?.date),
@@ -89,7 +109,7 @@ export default function OffDaysPage() {
                 onDelete={(id, done) => del.mutate(id, { onSuccess: done })}
                 saving={save.isPending}
                 deleting={del.isPending}
-                pagination={{ page, pageSize: PAGE_SIZE, total: count, onPageChange: setPage }}
+                pagination={{ page: filters.page, pageSize: PAGE_SIZE, total: count, onPageChange: filters.setPage }}
             />
         </div>
     );

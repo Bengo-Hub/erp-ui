@@ -3,31 +3,44 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
-import { RequestStatusFilter } from "@/components/attendance/request-status-filter";
 import { ApprovalActions } from "@/components/hrm/approval-actions";
 import { StatusBadge } from "@/components/hrm/status-badge";
-import { Button, Card } from "@/components/ui/base";
-import { DataTable, Pagination, type Column } from "@/components/ui/data-table";
+import { Button } from "@/components/ui/base";
+import { type Column } from "@/components/ui/data-table";
+import { FilteredTable } from "@/components/ui/filtered-table";
 import { PageHeader } from "@/components/ui/page-header";
+import { useAppPermissions } from "@/hooks/use-app-permissions";
 import { useDecideAttendanceRequest, useOvertimeRequests } from "@/hooks/use-attendance-requests";
-import { type OvertimeRequest } from "@/lib/api/attendance-requests";
+import { useFilters } from "@/hooks/use-filters";
+import { PEOPLE, usePeopleFields } from "@/hooks/use-people-fields";
+import { overtimeRequestsApi, type OvertimeRequest } from "@/lib/api/attendance-requests";
+import { type FilterField } from "@/lib/filters";
 import { formatDate, formatNumber } from "@/lib/format";
-import { PAGE_SIZE } from "@/lib/hrm";
+import { REQUEST_STATUSES } from "@/lib/hrm";
+import { type PrintColumn } from "@/lib/print-sheet";
 
 import { OvertimeDialog } from "./_overtime-dialog";
+
+const PRINT_COLUMNS: PrintColumn<OvertimeRequest>[] = [
+  { header: "Name", text: (r) => r.employee_name, width: 1.6 },
+  { header: "Date", text: (r) => formatDate(r.date) },
+  { header: "Hours", text: (r) => r.hours, number: true },
+  { header: "Reason", text: (r) => r.reason, width: 2 },
+  { header: "Status", text: (r) => r.status },
+];
 
 /**
  * Overtime asked for in advance. When the company requires approval, only approved hours are paid
  * as overtime in payroll; the rest of the time worked stays ordinary hours.
  */
 export default function OvertimeRequestsPage() {
-  const [status, setStatus] = useState("pending");
-  const [page, setPage] = useState(1);
+  const { hasPermission } = useAppPermissions();
+  const filters = useFilters({ ...PEOPLE, status: "pending", from: "", to: "" });
+  const people = usePeopleFields(hasPermission("hrm.attendance.view"));
+  const fields: FilterField[] = [...people, { kind: "period", label: "Period", ahead: true }, { kind: "choice", key: "status", label: "Status", options: REQUEST_STATUSES }];
+  const query = useOvertimeRequests(filters.list);
   const [creating, setCreating] = useState(false);
-  const { data, isLoading, error, refetch } = useOvertimeRequests({ status: status || undefined, page, limit: PAGE_SIZE });
   const decide = useDecideAttendanceRequest("overtime");
-  const rows = data?.data ?? [];
-  const total = data?.total ?? 0;
 
   const columns: Column<OvertimeRequest>[] = [
     { header: "Employee", cell: (r) => <span className="font-medium">{r.employee_name ?? "—"}</span> },
@@ -64,31 +77,18 @@ export default function OvertimeRequestsPage() {
           </Button>
         }
       />
-      <RequestStatusFilter
-        value={status}
-        onChange={(v) => {
-          setPage(1);
-          setStatus(v);
-        }}
+      <FilteredTable
+        filters={filters}
+        fields={fields}
+        noun="request"
+        query={query}
+        print={{ title: "Overtime requests", columns: PRINT_COLUMNS, load: overtimeRequestsApi.list }}
+        columns={columns}
+        rowKey={(r) => r.id}
+        ariaLabel="Overtime requests"
+        emptyTitle="Nothing waiting for a decision"
+        emptyDescription="Requests appear here when staff or HR ask for overtime."
       />
-      <Card>
-        <DataTable
-          columns={columns}
-          rows={rows}
-          rowKey={(r) => r.id}
-          isLoading={isLoading}
-          error={error}
-          onRetry={refetch}
-          ariaLabel="Overtime requests"
-          emptyTitle={status === "pending" ? "Nothing waiting for a decision" : "No overtime requests"}
-          emptyDescription="Requests appear here when staff or HR ask for overtime."
-        />
-        {total > PAGE_SIZE && (
-          <div className="border-t border-border p-3">
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} />
-          </div>
-        )}
-      </Card>
       {creating && <OvertimeDialog onClose={() => setCreating(false)} />}
     </div>
   );

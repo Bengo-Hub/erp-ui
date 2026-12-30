@@ -4,19 +4,33 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { clockTime, RegularisationDialog } from "@/components/attendance/regularisation-dialog";
-import { RequestStatusFilter } from "@/components/attendance/request-status-filter";
 import { ApprovalActions } from "@/components/hrm/approval-actions";
 import { StatusBadge } from "@/components/hrm/status-badge";
-import { Button, Card } from "@/components/ui/base";
-import { DataTable, Pagination, type Column } from "@/components/ui/data-table";
+import { Button } from "@/components/ui/base";
+import { type Column } from "@/components/ui/data-table";
+import { FilteredTable } from "@/components/ui/filtered-table";
 import { PageHeader } from "@/components/ui/page-header";
+import { useAppPermissions } from "@/hooks/use-app-permissions";
 import { useDecideAttendanceRequest, useRegularisations } from "@/hooks/use-attendance-requests";
-import { type Regularisation } from "@/lib/api/attendance-requests";
+import { useFilters } from "@/hooks/use-filters";
+import { PEOPLE, usePeopleFields } from "@/hooks/use-people-fields";
+import { regularisationsApi, type Regularisation } from "@/lib/api/attendance-requests";
+import { type FilterField } from "@/lib/filters";
 import { formatDate } from "@/lib/format";
-import { PAGE_SIZE } from "@/lib/hrm";
+import { REQUEST_STATUSES } from "@/lib/hrm";
+import { type PrintColumn } from "@/lib/print-sheet";
 
 const span = (a?: string | null, b?: string | null) =>
   a || b ? `${clockTime(a) || "?"} to ${clockTime(b) || "?"}` : "No record";
+
+const PRINT_COLUMNS: PrintColumn<Regularisation>[] = [
+  { header: "Name", text: (r) => r.employee_name, width: 1.6 },
+  { header: "Date", text: (r) => formatDate(r.date) },
+  { header: "On record", text: (r) => span(r.before?.check_in, r.before?.check_out), width: 1.2 },
+  { header: "Requested", text: (r) => span(r.check_in, r.check_out), width: 1.2 },
+  { header: "Reason", text: (r) => r.reason, width: 2 },
+  { header: "Status", text: (r) => r.status },
+];
 
 /**
  * Attendance corrections. Staff ask for the right times on a day; the approver sees what is on
@@ -24,13 +38,13 @@ const span = (a?: string | null, b?: string | null) =>
  * times in its history.
  */
 export default function RegularisationsPage() {
-  const [status, setStatus] = useState("pending");
-  const [page, setPage] = useState(1);
+  const { hasPermission } = useAppPermissions();
+  const filters = useFilters({ ...PEOPLE, status: "pending", from: "", to: "" });
+  const people = usePeopleFields(hasPermission("hrm.attendance.view"));
+  const fields: FilterField[] = [...people, { kind: "period", label: "Period" }, { kind: "choice", key: "status", label: "Status", options: REQUEST_STATUSES }];
+  const query = useRegularisations(filters.list);
   const [creating, setCreating] = useState(false);
-  const { data, isLoading, error, refetch } = useRegularisations({ status: status || undefined, page, limit: PAGE_SIZE });
   const decide = useDecideAttendanceRequest("regularisation");
-  const rows = data?.data ?? [];
-  const total = data?.total ?? 0;
 
   const columns: Column<Regularisation>[] = [
     { header: "Employee", cell: (r) => <span className="font-medium">{r.employee_name ?? "—"}</span> },
@@ -68,31 +82,18 @@ export default function RegularisationsPage() {
           </Button>
         }
       />
-      <RequestStatusFilter
-        value={status}
-        onChange={(v) => {
-          setPage(1);
-          setStatus(v);
-        }}
+      <FilteredTable
+        filters={filters}
+        fields={fields}
+        noun="request"
+        query={query}
+        print={{ title: "Attendance corrections", columns: PRINT_COLUMNS, load: regularisationsApi.list }}
+        columns={columns}
+        rowKey={(r) => r.id}
+        ariaLabel="Correction requests"
+        emptyTitle="Nothing waiting for a decision"
+        emptyDescription="Requests appear here when staff or HR ask to fix a day's times."
       />
-      <Card>
-        <DataTable
-          columns={columns}
-          rows={rows}
-          rowKey={(r) => r.id}
-          isLoading={isLoading}
-          error={error}
-          onRetry={refetch}
-          ariaLabel="Correction requests"
-          emptyTitle={status === "pending" ? "Nothing waiting for a decision" : "No correction requests"}
-          emptyDescription="Requests appear here when staff or HR ask to fix a day's times."
-        />
-        {total > PAGE_SIZE && (
-          <div className="border-t border-border p-3">
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} />
-          </div>
-        )}
-      </Card>
       {creating && <RegularisationDialog seed={{}} onClose={() => setCreating(false)} />}
     </div>
   );

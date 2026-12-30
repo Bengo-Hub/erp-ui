@@ -26,4 +26,12 @@ export const EMPLOYMENT_TYPES = [
   { value: "intern", label: "Intern" },
 ];
 
+/** Where a request stands with its approver. */
+export const REQUEST_STATUSES = [
+  { value: "pending", label: "Waiting" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
 export const PAGE_SIZE = 15;

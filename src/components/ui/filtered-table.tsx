@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 import { OutletFilter } from '@/components/outlet/outlet-filter';
 import { Button, Card } from '@/components/ui/base';
@@ -28,6 +28,7 @@ export function FilteredTable<T>({
     query,
     print,
     actions,
+    header,
     emptyTitle,
     emptyDescription,
     emptyAction,
@@ -42,11 +43,21 @@ export function FilteredTable<T>({
     print?: { title: string; columns: PrintColumn<T>[]; load: (params: ListParams) => Promise<Paginated<T> | T[]>; notes?: string[] };
     /** Next to the print button. */
     actions?: ReactNode;
+    /** Above the filters, such as tabs. */
+    header?: ReactNode;
 }) {
     const { results, count } = normalizeList<T>(query.data);
     const filtered = fields.some((f) => !isDefault(f, filters.values, filters.defaults));
+
+    // The list got shorter than the page on screen, for example after another outlet was chosen.
+    const lastPage = Math.ceil(count / PAGE_SIZE);
+    const { page, setPage } = filters;
+    useEffect(() => {
+        if (!results.length && lastPage && page > lastPage) setPage(lastPage);
+    });
     return (
         <Card>
+            {header}
             <FilterBar
                 filters={filters}
                 fields={fields}

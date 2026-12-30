@@ -1,20 +1,17 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
-
-import { LogFilters, type LogRange } from "@/components/attendance/log-filters";
-import { Badge, Card } from "@/components/ui/base";
-import { Combobox } from "@/components/ui/combobox";
-import { DataTable, Pagination, type Column } from "@/components/ui/data-table";
-import { Field, Switch } from "@/components/ui/form";
+import { Badge } from "@/components/ui/base";
+import { type Column } from "@/components/ui/data-table";
+import { FilteredTable } from "@/components/ui/filtered-table";
 import { PageHeader } from "@/components/ui/page-header";
-import { usePunches } from "@/hooks/use-attendance-devices";
-import { useEmployeeOptions } from "@/hooks/use-employee-options";
-import { type AttendancePunch } from "@/lib/api/attendance-devices";
+import { useDeviceOptions, usePunches } from "@/hooks/use-attendance-devices";
+import { useFilters } from "@/hooks/use-filters";
+import { PEOPLE, usePeopleFields } from "@/hooks/use-people-fields";
+import { punchesApi, type AttendancePunch } from "@/lib/api/attendance-devices";
 import { daysAgo, isoDay } from "@/lib/date-range";
+import { type FilterField } from "@/lib/filters";
 import { formatDateTime } from "@/lib/format";
-import { PAGE_SIZE } from "@/lib/hrm";
+import { type PrintColumn } from "@/lib/print-sheet";
 
 const SOURCE_LABEL: Record<AttendancePunch["source"], string> = {
   device: "Device",
@@ -25,33 +22,28 @@ const SOURCE_LABEL: Record<AttendancePunch["source"], string> = {
   pos: "Till",
 };
 
+const PRINT_COLUMNS: PrintColumn<AttendancePunch>[] = [
+  { header: "Time", text: (p) => formatDateTime(p.punched_at), width: 1.4 },
+  { header: "Name", text: (p) => p.employee_name || `Unknown PIN ${p.device_pin ?? ""}`, width: 1.6 },
+  { header: "Source", text: (p) => SOURCE_LABEL[p.source] ?? p.source },
+  { header: "Device", text: (p) => p.device_name || p.device_sn, width: 1.4 },
+  { header: "Record", text: (p) => (p.record_id ? "Matched" : "Unmatched") },
+];
+
 /**
  * Every raw punch as received, from devices and self clock-in. "Unmatched only" shows punches the
  * ERP could not pair to an employee (usually a device PIN with no employee) or to a record.
  */
 export default function PunchesPage() {
-  const params = useSearchParams();
-  const [range, setRange] = useState<LogRange>({ from: daysAgo(6), to: isoDay(), device_id: "" });
-  const [employeeId, setEmployeeId] = useState("");
-  const [unmatched, setUnmatched] = useState(params.get("unmatched") === "true");
-  const [page, setPage] = useState(1);
-  const employees = useEmployeeOptions();
-
-  const { data, isLoading, error, refetch } = usePunches({
-    from: range.from,
-    to: range.to,
-    device_id: range.device_id || undefined,
-    employee_id: employeeId || undefined,
-    unmatched: unmatched || undefined,
-    page,
-    limit: PAGE_SIZE,
-  });
-  const rows = data?.data ?? [];
-  const total = data?.total ?? 0;
-  const resetPage = <T,>(fn: (v: T) => void) => (v: T) => {
-    setPage(1);
-    fn(v);
-  };
+  const filters = useFilters({ ...PEOPLE, from: daysAgo(6), to: isoDay(), device_id: "", unmatched: "" });
+  const devices = useDeviceOptions();
+  const fields: FilterField[] = [
+    ...usePeopleFields(),
+    { kind: "period", label: "Period" },
+    { kind: "choice", key: "device_id", label: "Device", options: devices },
+    { kind: "choice", key: "unmatched", label: "Record", options: [{ value: "true", label: "Unmatched only" }] },
+  ];
+  const query = usePunches(filters.list);
 
   const columns: Column<AttendancePunch>[] = [
     { header: "Time", cell: (p) => <span className="tabular-nums">{formatDateTime(p.punched_at)}</span> },
@@ -76,40 +68,19 @@ export default function PunchesPage() {
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <PageHeader title="Punches" subtitle="Raw clock events from devices and self clock-in" />
-      <LogFilters value={range} onChange={resetPage(setRange)}>
-        <Field label="Employee" htmlFor="punch-employee" className="min-w-[12rem] flex-1 sm:max-w-xs">
-          <Combobox
-            id="punch-employee"
-            value={employeeId}
-            onChange={resetPage(setEmployeeId)}
-            options={employees.options}
-            loading={employees.isLoading}
-            placeholder="All employees"
-          />
-        </Field>
-        <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
-          <Switch id="punch-unmatched" checked={unmatched} onChange={resetPage(setUnmatched)} />
-          Unmatched only
-        </label>
-      </LogFilters>
-      <Card>
-        <DataTable
-          columns={columns}
-          rows={rows}
-          rowKey={(p) => p.id}
-          isLoading={isLoading}
-          error={error}
-          onRetry={refetch}
-          ariaLabel="Punches"
-          emptyTitle={unmatched ? "No unmatched punches" : "No punches in this range"}
-          emptyDescription={unmatched ? "Every punch in the range belongs to a known employee." : "Try a wider date range."}
-        />
-        {total > PAGE_SIZE && (
-          <div className="border-t border-border p-3">
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} />
-          </div>
-        )}
-      </Card>
+      <FilteredTable
+        filters={filters}
+        fields={fields}
+        noun="punch"
+        plural="punches"
+        query={query}
+        print={{ title: "Punches", columns: PRINT_COLUMNS, load: punchesApi.list }}
+        columns={columns}
+        rowKey={(p) => p.id}
+        ariaLabel="Punches"
+        emptyTitle="No punches in the last seven days"
+        emptyDescription="Punches appear here as soon as somebody clocks in or out."
+      />
     </div>
   );
 }

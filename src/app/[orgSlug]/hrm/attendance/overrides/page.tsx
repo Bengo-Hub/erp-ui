@@ -1,34 +1,55 @@
 'use client';
 
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
 import { StatusBadge } from '@/components/hrm/status-badge';
-import { Button, Card } from '@/components/ui/base';
+import { Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { DataTable, Pagination, type Column } from '@/components/ui/data-table';
+import { type Column } from '@/components/ui/data-table';
 import { Dialog } from '@/components/ui/dialog';
+import { FilteredTable } from '@/components/ui/filtered-table';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { IconButton } from '@/components/ui/tooltip';
-import { useEmployeeOptions } from '@/hooks/use-employee-options';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useAttendanceOverrides, useCreateOverride, useDeleteOverride, useUpdateOverride } from '@/hooks/use-attendance';
-import { normalizeList } from '@/lib/api/drf';
-import { OVERRIDE_TYPES, type AttendanceOverride, type OverrideType } from '@/lib/api/attendance';
-import { PAGE_SIZE } from '@/lib/hrm';
-import { formatDate } from '@/lib/utils';
+import { useEmployeeOptions } from '@/hooks/use-employee-options';
+import { useFilters } from '@/hooks/use-filters';
+import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
+import { attendanceApi, OVERRIDE_TYPES, type AttendanceOverride, type OverrideType } from '@/lib/api/attendance';
+import { type FilterField } from '@/lib/filters';
+import { formatDate } from '@/lib/format';
+import { REQUEST_STATUSES } from '@/lib/hrm';
+import { type PrintColumn } from '@/lib/print-sheet';
 
 const MANAGE = 'hrm.attendance.manage';
 const PLANNER_REASON = 'Set in shift planner';
 
-/** Hours for a row: a day off has none; otherwise the row's own times, else (for planner rows)
- *  the work shift's default times, with the shift's name when known. */
+const STATUSES = REQUEST_STATUSES.filter((s) => s.value !== 'cancelled');
+
+const typeLabel = (o: AttendanceOverride) => OVERRIDE_TYPES.find((t) => t.value === o.override_type)?.label ?? o.override_type;
+
+/** The row's own times, else (for planner rows) the default times of the work shift. */
+function timesOf(o: AttendanceOverride): string {
+    const start = o.start_time || o.shift_start_time;
+    return start ? `${start}–${o.end_time || o.shift_end_time || '?'}` : '';
+}
+
+const PRINT_COLUMNS: PrintColumn<AttendanceOverride>[] = [
+    { header: 'Name', text: (o) => o.employee_name, width: 1.6 },
+    { header: 'Date', text: (o) => formatDate(o.date) },
+    { header: 'Change', text: typeLabel },
+    { header: 'Hours', text: (o) => (o.override_type === 'off_duty' ? 'Day off' : [o.shift_name, timesOf(o)].filter(Boolean).join(' ')), width: 1.4 },
+    { header: 'Reason', text: (o) => o.reason || (o.from_planner ? PLANNER_REASON : ''), width: 1.8 },
+    { header: 'Status', text: (o) => o.status }
+];
+
+/** Hours for a row: a day off has none; otherwise its times, with the shift's name when known. */
 function overrideHours(o: AttendanceOverride): ReactNode {
     if (o.override_type === 'off_duty') return 'Day off';
-    const start = o.start_time || o.shift_start_time;
-    const end = o.end_time || o.shift_end_time;
-    const hours = start ? `${start}–${end || '?'}` : null;
+    const hours = timesOf(o);
     if (!hours && !o.shift_name) return '—';
     return (
         <div>
@@ -40,20 +61,17 @@ function overrideHours(o: AttendanceOverride): ReactNode {
 
 export default function AttendanceOverridesPage() {
     const { options: employees } = useEmployeeOptions();
-    const [page, setPage] = useState(1);
-    const { data, isLoading, error, refetch } = useAttendanceOverrides({ page, page_size: PAGE_SIZE });
+    const { hasPermission } = useAppPermissions();
+    const filters = useFilters({ ...PEOPLE, status: '', from: '', to: '' });
+    const people = usePeopleFields(hasPermission('hrm.attendance.view'));
+    const fields: FilterField[] = [...people, { kind: 'period', label: 'Period', ahead: true }, { kind: 'choice', key: 'status', label: 'Status', options: STATUSES }];
+    const query = useAttendanceOverrides(filters.list);
     const create = useCreateOverride();
     const update = useUpdateOverride();
     const del = useDeleteOverride();
     const saving = create.isPending || update.isPending;
-    const { results: rows, count } = normalizeList<AttendanceOverride>(data);
     const [editing, setEditing] = useState<AttendanceOverride | null>(null);
     const [toDelete, setToDelete] = useState<AttendanceOverride | null>(null);
-
-    const empName = useMemo(() => {
-        const m = new Map(employees.map((o) => [o.value, o.label]));
-        return (id?: string) => (id ? (m.get(String(id)) ?? '—') : '—');
-    }, [employees]);
 
     const [open, setOpen] = useState(false);
     const empty: {
@@ -108,9 +126,9 @@ export default function AttendanceOverridesPage() {
     };
 
     const columns: Column<AttendanceOverride>[] = [
-        { header: 'Employee', cell: (o) => <span className="font-medium">{o.employee_name || empName(o.employee_id)}</span> },
-        { header: 'Date', cell: (o) => (o.date ? formatDate(o.date) : '—') },
-        { header: 'Type', cell: (o) => OVERRIDE_TYPES.find((t) => t.value === o.override_type)?.label ?? o.override_type ?? '—' },
+        { header: 'Employee', cell: (o) => <span className="font-medium">{o.employee_name || '—'}</span> },
+        { header: 'Date', cell: (o) => formatDate(o.date) },
+        { header: 'Type', cell: (o) => typeLabel(o) ?? '—' },
         { header: 'Hours', cell: (o) => overrideHours(o) },
         { header: 'Reason', cell: (o) => o.reason || (o.from_planner ? PLANNER_REASON : '—') },
         { header: 'Status', cell: (o) => <StatusBadge status={o.status} /> },
@@ -147,14 +165,17 @@ export default function AttendanceOverridesPage() {
                 }
             />
 
-            <Card>
-                <DataTable columns={columns} rows={rows} rowKey={(o) => o.id} isLoading={isLoading} error={error} onRetry={refetch} emptyTitle="No overrides" emptyDescription="Add a one-off override for an employee's shift." />
-                {count > 0 && (
-                    <div className="border-t border-border p-3">
-                        <Pagination page={page} pageSize={PAGE_SIZE} total={count} onPageChange={setPage} />
-                    </div>
-                )}
-            </Card>
+            <FilteredTable
+                filters={filters}
+                fields={fields}
+                noun="change"
+                query={query}
+                print={{ title: 'Shift changes', columns: PRINT_COLUMNS, load: attendanceApi.listOverrides }}
+                columns={columns}
+                rowKey={(o) => o.id}
+                emptyTitle="No overrides"
+                emptyDescription="Add a one-off override for an employee's shift."
+            />
 
             <Dialog
                 open={open}

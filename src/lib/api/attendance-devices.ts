@@ -4,7 +4,7 @@
  */
 
 import { apiClient } from '@/lib/api/client';
-import { type Paginated } from '@/lib/api/drf';
+import { type ListParams, type Paginated } from '@/lib/api/drf';
 import { emptyPage, orFallback } from '@/lib/api/not-found';
 
 const ATT = '/hrm/attendance';
@@ -88,26 +88,6 @@ export interface AccessEvent {
     occurred_at: string;
 }
 
-export interface PunchFilters {
-    from?: string;
-    to?: string;
-    device_id?: string;
-    employee_id?: string;
-    unmatched?: boolean;
-    page?: number;
-    limit?: number;
-}
-
-export interface AccessFilters {
-    from?: string;
-    to?: string;
-    device_id?: string;
-    result?: 'granted' | 'denied';
-    door?: string;
-    page?: number;
-    limit?: number;
-}
-
 const list = <T>(url: string, params?: object) => orFallback(apiClient.get<Paginated<T>>(url, params), emptyPage<T>());
 
 export const devicesApi = {
@@ -120,11 +100,11 @@ export const devicesApi = {
 };
 
 export const punchesApi = {
-    list: (params?: PunchFilters) => list<AttendancePunch>(`${ATT}/punches`, params)
+    list: (params?: ListParams) => list<AttendancePunch>(`${ATT}/punches`, params)
 };
 
 export const accessEventsApi = {
-    list: (params?: AccessFilters) => list<AccessEvent>(`${ATT}/access-events`, params)
+    list: (params?: ListParams) => list<AccessEvent>(`${ATT}/access-events`, params)
 };
 
 /** The employee's user PIN on the devices (stored in employee metadata, unique per tenant). */

@@ -3,11 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { type ListParams } from "@/lib/api/drf";
 import { extractApiError } from "@/lib/api/error";
 import {
   pieceOutputsApi,
   pieceRatesApi,
-  type OutputFilters,
   type PieceOutputInput,
   type PieceRateInput,
 } from "@/lib/api/piece-rate";
@@ -44,7 +44,7 @@ export function useDeletePieceRate() {
   });
 }
 
-export function usePieceOutputs(filters: OutputFilters) {
+export function usePieceOutputs(filters: ListParams) {
   return useQuery({
     queryKey: [...OUTPUTS, filters],
     queryFn: () => pieceOutputsApi.list(filters),
