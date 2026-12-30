@@ -53,6 +53,8 @@ export interface Employee {
     // (shareholder-only is valid). Sent verbatim on create/update.
     is_director?: boolean;
     is_shareholder?: boolean;
+    /** How the hours are kept: at the work site (when left out), anywhere, or not followed. */
+    attendance_mode?: 'site' | 'field' | 'none';
     [key: string]: unknown;
 }
 
@@ -193,6 +195,16 @@ export interface EmployeeImportRow {
     status: 'created' | 'error';
     error?: string;
 }
+
+export interface StaffSyncResult {
+    outlets: number;
+    created: number;
+    updated: number;
+    /** System accounts and members who are not staff. */
+    skipped: number;
+    failed: number;
+}
+
 export interface EmployeeImportResult {
     total: number;
     created: number;
@@ -215,6 +227,9 @@ export const employeesApi = {
     reinstate: (id: number | string) => apiClient.patch<Employee>(`${EMP}/employees/${id}/`, { terminated: false }),
     // Re-issues SLUG/YYYY/### staff numbers to every employee of the tenant (admin action).
     renumber: () => apiClient.post<{ status: string; renumbered: number }>(`${EMP}/employees/renumber`, {}),
+
+    // Brings in branches and staff logins of the tenant from auth. Safe to repeat.
+    syncStaff: () => apiClient.post<StaffSyncResult>(`${EMP}/employees/sync-staff`, {}),
 
     // Bulk CSV import → POST /hrm/employees/import (erp-api parses CSV, creates each
     // row independently, returns a per-row summary).

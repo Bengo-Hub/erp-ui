@@ -1,6 +1,7 @@
 /**
- * Attendance settings, correction (regularisation) requests and overtime requests.
- * Decisions on requests go through the approvals engine (/approvals/requests/{id}/approve|reject).
+ * Attendance settings (read and saved as an inherited setting, see lib/api/inherited.ts), correction
+ * (regularisation) requests and overtime requests. Decisions on requests go through the approvals
+ * engine (/approvals/requests/{id}/approve|reject).
  */
 
 import { apiClient } from "@/lib/api/client";
@@ -18,13 +19,25 @@ export interface AttendanceSettings {
   auto_absent_enabled: boolean;
   /** HH:MM, company time. */
   auto_absent_time: string;
-  ot_threshold_hours: number;
-  ot_max_hours: number;
-  min_work_hours: number;
-  ot_multiplier: number;
-  holiday_multiplier: number;
+  /** Hours and rates come as text ("1.5") and may be saved as a number. */
+  ot_threshold_hours: number | string;
+  ot_max_hours: number | string;
+  min_work_hours: number | string;
+  ot_multiplier: number | string;
+  holiday_multiplier: number | string;
+  standard_monthly_hours: number | string;
   early_leave_grace_minutes: number;
   punch_pair_window_minutes: number;
+  overnight_cutoff_hours: number;
+  /** Weekday names, for a shift without days of its own. */
+  default_working_days: string[];
+  payroll_overtime_enabled: boolean;
+  overtime_requires_approval: boolean;
+  /** Clock-in station: ask for a PIN, take a photo. */
+  station_pin: boolean;
+  station_photo: boolean;
+  /** A shift started or ended on the till clocks the person in or out. */
+  till_clock: boolean;
 }
 
 export type RequestStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -83,12 +96,6 @@ export interface RequestFilters {
 
 const list = <T>(url: string, params?: object) =>
   orFallback(apiClient.get<Paginated<T>>(url, params), emptyPage<T>());
-
-export const attendanceSettingsApi = {
-  /** Null when the tenant's erp-api has no attendance settings route yet. */
-  get: () => orFallback<AttendanceSettings | null>(apiClient.get<AttendanceSettings>(`${ATT}/settings`), null),
-  save: (data: AttendanceSettings) => apiClient.put<AttendanceSettings>(`${ATT}/settings`, data),
-};
 
 export const regularisationsApi = {
   list: (params?: RequestFilters) => list<Regularisation>(`${ATT}/regularisations`, params),

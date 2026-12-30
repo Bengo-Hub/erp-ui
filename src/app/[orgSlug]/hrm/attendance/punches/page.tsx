@@ -21,6 +21,8 @@ const SOURCE_LABEL: Record<AttendancePunch["source"], string> = {
   mobile: "Mobile",
   web: "Web",
   manual: "Manual",
+  kiosk: "Clock-in station",
+  pos: "Till",
 };
 
 /**

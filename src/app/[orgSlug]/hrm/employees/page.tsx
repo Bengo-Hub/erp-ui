@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, ListOrdered, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
+import { Eye, ListOrdered, Pencil, Plus, Trash2, Upload, UserRoundCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -17,7 +17,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { IconButton } from "@/components/ui/tooltip";
 import { normalizeSearchTerm, useDebouncedValue } from "@bengo-hub/shared-ui-lib/search";
 import { useAppPermissions } from "@/hooks/use-app-permissions";
-import { useDeleteEmployee, useEmployees, useRenumberEmployees } from "@/hooks/use-employees";
+import { useDeleteEmployee, useEmployees, useRenumberEmployees, useSyncStaff } from "@/hooks/use-employees";
 import { useDepartments } from "@/hooks/use-hrm-settings";
 import { normalizeList } from "@/lib/api/drf";
 import { type Employee } from "@/lib/api/employees";
@@ -40,6 +40,7 @@ export default function EmployeesPage() {
   const [page, setPage] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
   const [confirmRenumber, setConfirmRenumber] = useState(false);
+  const syncStaff = useSyncStaff();
   const renumber = useRenumberEmployees();
   // Renumbering rewrites every staff number, so only admins see it.
   const { isAdminTier } = useAppPermissions();
@@ -147,6 +148,11 @@ export default function EmployeesPage() {
                 <ListOrdered className="mr-1.5 size-4" /> Renumber staff
               </Button>
             )}
+            <PermissionGate permission="hrm.employee.manage">
+              <Button variant="outline" size="sm" disabled={syncStaff.isPending} onClick={() => syncStaff.mutate()}>
+                <UserRoundCheck className="mr-1.5 size-4" /> {syncStaff.isPending ? "Bringing in staff" : "Bring in staff logins"}
+              </Button>
+            </PermissionGate>
             <PermissionGate permission="add_employee">
               <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
                 <Upload className="mr-1.5 size-4" /> Import

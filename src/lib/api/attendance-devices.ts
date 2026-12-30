@@ -9,7 +9,8 @@ import { emptyPage, orFallback } from '@/lib/api/not-found';
 
 const ATT = '/hrm/attendance';
 
-export type DeviceMode = 'ta' | 'ac';
+/** Time and attendance terminal, door access terminal, clock-in station (a shared tablet). */
+export type DeviceMode = 'ta' | 'ac' | 'kiosk';
 
 export interface AttendanceDevice {
     id: string;
@@ -66,7 +67,7 @@ export interface AttendancePunch {
     employee_name?: string | null;
     punched_at: string;
     verify_mode?: string | null;
-    source: 'device' | 'mobile' | 'web' | 'manual';
+    source: 'device' | 'mobile' | 'web' | 'manual' | 'kiosk' | 'pos';
     /** Set once the punch is paired into an attendance record. */
     record_id?: string | null;
     lat?: number | null;

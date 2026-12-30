@@ -1,5 +1,6 @@
 'use client';
 
+import { AttendanceSettingsCard } from '@/components/settings/attendance-settings';
 import { ExitChecklistCard, FinalPayRatesCard, GrievanceSettingsCard, OnboardingChecklistCard } from '@/components/settings/hr-defaults';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/states';
@@ -18,6 +19,7 @@ export default function PlatformHrPage() {
     return (
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader title="Platform HR defaults" subtitle="Defaults every organisation inherits until it customises its own" />
+            <AttendanceSettingsCard scope="platform" canEdit />
             <OnboardingChecklistCard scope="platform" canEdit />
             <ExitChecklistCard scope="platform" canEdit />
             <GrievanceSettingsCard scope="platform" canEdit />

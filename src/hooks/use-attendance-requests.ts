@@ -5,36 +5,16 @@ import { toast } from "sonner";
 
 import {
   approvalDecisionApi,
-  attendanceSettingsApi,
   overtimeRequestsApi,
   regularisationsApi,
-  type AttendanceSettings,
   type OvertimeInput,
   type RegularisationInput,
   type RequestFilters,
 } from "@/lib/api/attendance-requests";
 import { extractApiError } from "@/lib/api/error";
 
-const SETTINGS = ["attendance-settings"];
 const REG = ["attendance-regularisations"];
 const OT = ["attendance-overtime-requests"];
-
-export function useAttendanceSettings() {
-  return useQuery({ queryKey: SETTINGS, queryFn: attendanceSettingsApi.get });
-}
-
-export function useSaveAttendanceSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (data: AttendanceSettings) => attendanceSettingsApi.save(data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: SETTINGS });
-      qc.invalidateQueries({ queryKey: ["attendance", "me", "today"] });
-      toast.success("Attendance settings saved");
-    },
-    onError: (e) => toast.error(extractApiError(e, "Could not save attendance settings")),
-  });
-}
 
 export function useRegularisations(filters: RequestFilters) {
   return useQuery({

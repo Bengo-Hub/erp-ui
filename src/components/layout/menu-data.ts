@@ -116,6 +116,7 @@ export const APP_MENU: MenuSection[] = [
                 children: [
                     { label: 'Shift Planner', to: '/hrm/attendance/shift-planner', permissions: ['hrm.attendance.manage'] },
                     { label: 'Records', to: '/hrm/attendance/records', permissions: ['hrm.attendance.view'] },
+                    { label: 'Month Sheet', to: '/hrm/attendance/register', permissions: ['hrm.attendance.view'] },
                     { label: 'Corrections', to: '/hrm/attendance/regularisations', permissions: ['hrm.attendance.view'] },
                     { label: 'Overtime Requests', to: '/hrm/attendance/overtime-requests', permissions: ['hrm.attendance.view'] },
                     { label: 'Timesheets', to: '/hrm/attendance/timesheets', permissions: ['hrm.attendance.view'] },
@@ -134,6 +135,7 @@ export const APP_MENU: MenuSection[] = [
                 icon: Fingerprint,
                 feature: 'attendance',
                 children: [
+                    { label: 'Clock-in Stations', to: '/hrm/attendance/stations', permissions: ['hrm.attendance.manage'] },
                     { label: 'Devices', to: '/hrm/attendance/devices', permissions: ['hrm.attendance.manage'] },
                     { label: 'Punches', to: '/hrm/attendance/punches', permissions: ['hrm.attendance.manage'] },
                     { label: 'Access Log', to: '/hrm/attendance/access-log', permissions: ['hrm.attendance.manage'] }

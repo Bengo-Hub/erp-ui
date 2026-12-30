@@ -52,5 +52,6 @@ export const INHERITED_PATHS = {
     onboarding: '/hrm/checklists/onboarding',
     exit: '/hrm/checklists/exit',
     grievances: '/hrm/grievances/settings',
-    finalPay: '/hrm/payroll-settings/final-pay'
+    finalPay: '/hrm/payroll-settings/final-pay',
+    attendance: '/hrm/attendance/settings/policy'
 } as const;

@@ -39,7 +39,8 @@ const employeeSchema = z.object({
     job_group: z.string().optional(),
     basic_salary: optionalPositiveMoney,
     is_director: z.boolean().optional(),
-    is_shareholder: z.boolean().optional()
+    is_shareholder: z.boolean().optional(),
+    attendance_mode: z.string().optional()
 });
 
 type FormValues = z.infer<typeof employeeSchema>;
@@ -68,7 +69,8 @@ function toFormValues(e?: Employee | null): FormValues {
         job_group: idOf(e.job_group),
         basic_salary: e.basic_salary != null ? String(e.basic_salary) : '',
         is_director: !!e.is_director,
-        is_shareholder: !!e.is_shareholder
+        is_shareholder: !!e.is_shareholder,
+        attendance_mode: e.attendance_mode ?? 'site'
     };
 }
 
@@ -272,6 +274,15 @@ export function EmployeeFormDialog({ open, employee, onClose, onCreated }: { ope
                         <Field label="Basic Salary" help="Refine in the Salary tab later." error={errors.basic_salary?.message}>
                             <Input type="number" step="0.01" {...register('basic_salary')} />
                         </Field>
+                        {isEdit && (
+                            <Field label="Attendance" help="Not followed: never on the clock-in station and never marked absent, for example an owner.">
+                                <Select {...register('attendance_mode')}>
+                                    <option value="site">Clocks in at work</option>
+                                    <option value="field">Clocks in anywhere</option>
+                                    <option value="none">Not followed</option>
+                                </Select>
+                            </Field>
+                        )}
                     </div>
                     <div className="mt-4 flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-3 sm:flex-row sm:gap-8">
                         <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">

@@ -27,7 +27,7 @@ function OnlineBadge({ device }: { device: AttendanceDevice }) {
 /** Biometric terminals that push punches and door events to the ERP, with their command queue. */
 export default function DevicesPage() {
     const [page, setPage] = useState(1);
-    const { data, isLoading, error, refetch } = useDevices({ page, limit: PAGE_SIZE });
+    const { data, isLoading, error, refetch } = useDevices({ mode: 'ta,ac', page, limit: PAGE_SIZE });
     const del = useDeleteDevice();
     const outlets = useOutletOptions();
     const [editing, setEditing] = useState<AttendanceDevice | null | undefined>(undefined);
