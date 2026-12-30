@@ -12,6 +12,8 @@ import { normalizeList } from "@/lib/api/drf";
 import { type Department, type JobGroup, type NamedRecord } from "@/lib/api/hrm-settings";
 import { type LeaveCategory } from "@/lib/api/leave";
 import { useAuthStore } from "@/store/auth";
+import { useOutletFilterStore } from "@/store/outlet-filter";
+import { useTenantFilterStore } from "@/store/tenant-filter";
 
 export interface Option {
   value: string;
@@ -104,12 +106,21 @@ export function useCostCenterOptions(): OptionsResult {
   return useLookup("/hrm/payroll/lookups/cost-centers", "cost-centers");
 }
 
-/** The tenant's outlets (branches) from auth-api as `{value,label}` options. */
-export function useOutletOptions(): OptionsResult {
-  const slug = useAuthStore((s) => s.user?.tenantSlug) ?? "";
+/**
+ * The outlets (branches) of the organisation on screen as `{value,label}` options. `defaultId` is
+ * the one to preselect: the outlet chosen in the filter, else the person's own, else the head
+ * office, else the first.
+ */
+export function useOutletOptions(): OptionsResult & { defaultId: string } {
+  const own = useAuthStore((s) => s.user?.tenantSlug) ?? "";
+  const home = useAuthStore((s) => s.user?.outletId);
+  const slug = useTenantFilterStore((s) => s.selected?.slug) ?? own;
+  const chosen = useOutletFilterStore((s) => s.selectedOutlet?.id);
   const { data, isLoading } = useOutlets(slug);
   const options = useMemo(() => (data ?? []).map((o) => ({ value: o.id, label: o.name })), [data]);
-  return { options, isLoading };
+  const known = (id?: string | null) => data?.find((o) => o.id === id)?.id;
+  const defaultId = known(chosen) ?? known(home) ?? (data?.find((o) => o.is_hq) ?? data?.[0])?.id ?? "";
+  return { options, isLoading, defaultId };
 }
 
 /** Active work sites (geo-fences) as `{value,label}` options. */

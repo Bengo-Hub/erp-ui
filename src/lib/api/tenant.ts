@@ -137,10 +137,7 @@ export async function listPlatformTenants(search?: string): Promise<PlatformTena
     });
     if (!res.ok) return [];
     const data = await res.json();
-    const list: PlatformTenant[] = Array.isArray(data)
-      ? data
-      : (data?.data ?? data?.tenants ?? data?.items ?? []);
-    return list.filter((t) => t.slug !== "codevertex");
+    return Array.isArray(data) ? data : (data?.data ?? data?.tenants ?? data?.items ?? []);
   } catch {
     return [];
   }

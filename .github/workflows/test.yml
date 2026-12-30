@@ -1,0 +1,39 @@
+name: test
+
+# Type check, lint and unit tests on every branch, so a change can be checked here before it reaches
+# main. The deployment has its own workflow and does not wait for this one.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Types, run: pnpm exec tsc --noEmit -p . }
+          - { name: Lint, run: pnpm exec eslint src node-tests --quiet }
+          - { name: Unit tests, run: pnpm test }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144

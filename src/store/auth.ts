@@ -83,7 +83,9 @@ export const useAuthStore = create<AuthState>()(
                 const isPlatform = !!user.isPlatformOwner;
                 apiClient.setPlatformOwner(isPlatform);
                 apiClient.setTenantContext(user.tenantId || null, user.tenantSlug || null);
-                apiClient.setOutletID(user.isHqUser ? null : (user.outletId ?? null));
+                // Once the outlet filter is set up its choice counts, also when the profile is read again.
+                const filter = useOutletFilterStore.getState();
+                apiClient.setOutletID(filter.scope ? (filter.selectedOutlet?.id ?? null) : user.isHqUser ? null : (user.outletId ?? null));
 
                 // auth-api client (user/role/member admin lives in auth-service, not erp-api).
                 authAdminClient.setTenantContext(user.tenantId || null, user.tenantSlug || null);

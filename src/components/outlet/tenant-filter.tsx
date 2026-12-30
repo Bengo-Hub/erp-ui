@@ -2,22 +2,24 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Check, ChevronDown, X } from "lucide-react";
-import { useParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { pathForTenant } from "@/components/layout/tenant-scope";
 import { listPlatformTenants } from "@/lib/api/tenant";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
 import { useTenantFilterStore, type TenantOption } from "@/store/tenant-filter";
 
 /**
- * Platform-owner tenant drill-in. Selecting a tenant routes API calls through
- * ?tenantId= (handled by the ApiClient + tenant-filter store). Hidden for
- * regular tenant users.
+ * Organisation switch of the platform owner; hidden for everybody else. On a business page it opens
+ * the same page of the chosen organisation, whose slug is in the address (TenantScope then scopes
+ * every request to it). On a platform page it narrows that page down, or shows all organisations.
  */
 export function TenantFilter({ className }: { className?: string }) {
-  const params = useParams();
-  const orgSlug = params?.orgSlug as string;
+  const pathname = usePathname() || "";
+  const router = useRouter();
+  const onPlatform = /^\/[^/]+\/platform(\/|$)/.test(pathname);
   const user = useAuthStore((s) => s.user);
   const session = useAuthStore((s) => s.session);
   const isPlatformOwner = !!user?.isPlatformOwner;
@@ -35,13 +37,17 @@ export function TenantFilter({ className }: { className?: string }) {
 
   if (!isPlatformOwner) return null;
 
-  const filtered = search
-    ? tenants.filter(
-        (t) =>
-          t.name.toLowerCase().includes(search.toLowerCase()) ||
-          t.slug.toLowerCase().includes(search.toLowerCase()),
-      )
-    : tenants;
+  const term = search.trim().toLowerCase();
+  const filtered = tenants
+    // A platform page is about the customers, so the platform's own organisation is not one of them.
+    .filter((t) => !onPlatform || t.slug !== user?.tenantSlug)
+    .filter((t) => !term || t.name.toLowerCase().includes(term) || t.slug.toLowerCase().includes(term));
+  const choose = (tenant: TenantOption | null) => {
+    setOpen(false);
+    setSearch("");
+    if (onPlatform) select(tenant);
+    else if (tenant && tenant.slug !== selected?.slug) router.push(pathForTenant(pathname, tenant.slug));
+  };
 
   return (
     <div className={cn("relative", className)}>
@@ -54,7 +60,7 @@ export function TenantFilter({ className }: { className?: string }) {
       >
         <Building2 className="size-4 text-muted-foreground shrink-0" />
         <span className="truncate flex-1 text-left">{selected ? selected.name : "All Tenants"}</span>
-        {selected && (
+        {selected && onPlatform && (
           <span
             role="button"
             tabIndex={0}
@@ -81,17 +87,19 @@ export function TenantFilter({ className }: { className?: string }) {
                 className="w-full bg-accent/30 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
               />
             </div>
-            <button
-              type="button"
-              onClick={() => { select(null); setOpen(false); setSearch(""); }}
-              className={cn(
-                "flex items-center gap-2 w-full text-left px-3 py-2.5 text-sm font-medium hover:bg-muted",
-                !selected && "bg-primary/10 text-primary",
-              )}
-            >
-              {!selected ? <Check className="size-3.5 shrink-0" /> : <span className="size-3.5 shrink-0" />}
-              All Tenants
-            </button>
+            {onPlatform && (
+              <button
+                type="button"
+                onClick={() => choose(null)}
+                className={cn(
+                  "flex items-center gap-2 w-full text-left px-3 py-2.5 text-sm font-medium hover:bg-muted",
+                  !selected && "bg-primary/10 text-primary",
+                )}
+              >
+                {!selected ? <Check className="size-3.5 shrink-0" /> : <span className="size-3.5 shrink-0" />}
+                All Tenants
+              </button>
+            )}
             <div className="max-h-60 overflow-y-auto">
               {filtered.map((t) => {
                 const sel = selected?.id === t.id;
@@ -100,7 +108,7 @@ export function TenantFilter({ className }: { className?: string }) {
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => { select(opt); setOpen(false); setSearch(""); }}
+                    onClick={() => choose(opt)}
                     className={cn("flex items-center gap-2 w-full text-left px-3 py-2.5 text-sm hover:bg-muted", sel && "bg-primary/5")}
                   >
                     <span className={cn("size-3.5 shrink-0 rounded border flex items-center justify-center", sel ? "bg-primary border-primary" : "border-border")}>

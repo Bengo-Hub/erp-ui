@@ -13,13 +13,14 @@ let callbackInvoked = false;
 // The stored return URL was captured BEFORE the SSO hop. If the user switched
 // organisation mid-login, its slug is stale — re-point the first path segment
 // at the org the token was actually issued for. Cross-origin values are dropped.
-function sanitizedReturnTo(raw: string | null, orgSlug: string): string | null {
+// The platform owner may open every organisation, so their address stays as it was.
+function sanitizedReturnTo(raw: string | null, orgSlug: string, keepSlug: boolean): string | null {
   if (!raw) return null;
   try {
     const url = raw.startsWith("http") ? new URL(raw) : new URL(raw, window.location.origin);
     if (url.origin !== window.location.origin) return null;
     const segments = url.pathname.split("/");
-    if (segments[1] && segments[1] !== orgSlug) segments[1] = orgSlug;
+    if (!keepSlug && segments[1] && segments[1] !== orgSlug) segments[1] = orgSlug;
     return segments.join("/") + url.search + url.hash;
   } catch {
     return null;
@@ -67,7 +68,7 @@ export function CallbackHandler() {
       (session ? (parseJwt(session.accessToken).tenant_slug as string) : "") ||
       orgSlugParam ||
       "codevertex";
-    const returnTo = sanitizedReturnTo(rawReturnTo, slug);
+    const returnTo = sanitizedReturnTo(rawReturnTo, slug, !!user?.isPlatformOwner);
     router.replace(returnTo || `/${slug}`);
   }, [status, orgSlugParam, router]);
 

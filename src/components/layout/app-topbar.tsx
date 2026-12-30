@@ -2,7 +2,7 @@
 
 import { ChevronDown, Menu, Settings, User } from 'lucide-react';
 import Link from 'next/link';
-import { useParams, usePathname } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { OutletFilter } from '@/components/outlet/outlet-filter';
@@ -39,11 +39,7 @@ const AUTH_API_URL =
 
 export function AppTopbar({ onMenuClick, menuControls }: { onMenuClick?: () => void; menuControls?: string }) {
     const params = useParams();
-    const pathname = usePathname() || '';
     const orgSlug = (params?.orgSlug as string) || 'codevertex';
-    // The cross-tenant drill-in is confined to the platform section: the main app
-    // always operates on the owner's OWN business (see OrgShell off-platform reset).
-    const isPlatformRoute = /\/platform(\/|$)/.test(pathname);
     const user = useAuthStore((s) => s.user);
     const logout = useAuthStore((s) => s.logout);
     const redirectToSSO = useAuthStore((s) => s.redirectToSSO);
@@ -77,7 +73,7 @@ export function AppTopbar({ onMenuClick, menuControls }: { onMenuClick?: () => v
                 <h1 className="shrink-0 text-base sm:text-lg font-bold text-foreground truncate max-w-40 md:max-w-56 lg:max-w-none">{getServiceTitle('HR')}</h1>
                 {/* No min-w-0 here: a filter may narrow to its button's own minimum, never below it,
                     or the button spills out under the theme toggle. */}
-                {isPlatformRoute && <TenantFilter className="hidden md:block shrink" />}
+                <TenantFilter className="hidden md:block shrink" />
                 <OutletFilter className="hidden md:block shrink" />
             </div>
 

@@ -227,6 +227,16 @@ class ApiClient {
     }) => {
         const status = error.response?.status;
 
+        // A refused file request carries its reason as a blob; read it, so the message can be shown.
+        const body: unknown = error.response?.data;
+        if (error.response && body instanceof Blob) {
+            try {
+                error.response.data = JSON.parse(await body.text());
+            } catch {
+                error.response.data = undefined;
+            }
+        }
+
         if (status === 401) {
             // Token already cleared (explicit logout) — bail.
             if (!this.accessToken) return Promise.reject(error);
@@ -269,8 +279,17 @@ class ApiClient {
     }
 
     /** Fetches a binary response (e.g. PDF/CSV export) through the shared client. */
-    public async getBlob(url: string, fallbackFileName: string, params?: unknown): Promise<{ blob: Blob; fileName: string }> {
-        const res = await this.instance.get<Blob>(url, { params, responseType: 'blob' });
+    public getBlob(url: string, fallbackFileName: string, params?: unknown): Promise<{ blob: Blob; fileName: string }> {
+        return this.file({ method: 'GET', url, params }, fallbackFileName);
+    }
+
+    /** Sends JSON and gets a file back (e.g. a print-out). */
+    public postBlob(url: string, fallbackFileName: string, data: unknown): Promise<{ blob: Blob; fileName: string }> {
+        return this.file({ method: 'POST', url, data, timeout: 60000 }, fallbackFileName);
+    }
+
+    private async file(config: AxiosRequestConfig, fallbackFileName: string): Promise<{ blob: Blob; fileName: string }> {
+        const res = await this.instance.request<Blob>({ ...config, responseType: 'blob' });
         return {
             blob: res.data,
             fileName: parseContentDispositionFilename(res.headers?.['content-disposition']) || fallbackFileName

@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { useAppPermissions } from "@/hooks/use-app-permissions";
 import { useOutlets } from "@/hooks/use-outlets";
-import { apiClient } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
 import { useOutletFilterStore } from "@/store/outlet-filter";
@@ -36,8 +35,8 @@ export function OutletFilter({ className, tenantSlug }: { className?: string; te
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // When the resolved tenant (slug) changes — e.g. a platform owner switches tenants —
-  // the previously-selected outlet belongs to a different tenant, so reset + re-init.
+  // On a platform page the owner can choose another tenant without leaving it; the outlet that was
+  // selected belongs to the last one. Everywhere else TenantScope does this.
   const loadedSlug = useRef(slug);
   useEffect(() => {
     if (loadedSlug.current !== slug) {
@@ -70,10 +69,6 @@ export function OutletFilter({ className, tenantSlug }: { className?: string; te
     }
     setAutoInitialized(true);
   }, [autoInitialized, outlets, selectedOutlet, user?.outletId, selectOutlet, setAutoInitialized]);
-
-  useEffect(() => {
-    apiClient.setOutletID(selectedOutlet?.id ?? null);
-  }, [selectedOutlet]);
 
   if (!canFilter || outlets.length === 0) return null;
 
