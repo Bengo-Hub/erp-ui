@@ -10,17 +10,19 @@ import {
     type AttendanceRule,
     type OffDay,
     type PlannerCellInput,
-    type RosterSlot,
-    type ShiftAssignment,
-    type ShiftRoster,
-    type ShiftRotation,
+    type RosterPlan,
+    SHIFT_PATTERNS_PATH,
+    type ShiftPattern,
+    type ShiftPatterns,
     type Timesheet,
     type WorkShift,
     type WorkShiftSchedule
 } from '@/lib/api/attendance';
 import { type ListParams } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
+import { inheritedApi } from '@/lib/api/inherited';
 import { makeActionHook, makeResourceHooks } from '@/hooks/use-crud-resource';
+import { useInheritedValue } from '@/hooks/use-inherited-setting';
 
 const records = makeResourceHooks<AttendanceRecord>('attendance-records', attendanceApi.records, 'Attendance record');
 export const useAttendanceRecords = records.useList;
@@ -79,11 +81,14 @@ export function useUpsertShiftSchedule() {
     });
 }
 
-const rotations = makeResourceHooks<ShiftRotation>('shift-rotations', attendanceApi.rotations, 'Shift rotation');
-export const useShiftRotations = rotations.useList;
-export const useShiftRotation = rotations.useDetail;
-export const useSaveShiftRotation = rotations.useSave;
-export const useDeleteShiftRotation = rotations.useRemove;
+/** People whose hours are kept, of one outlet or of the company. */
+export function useAttendanceStaff(outletId?: string, enabled = true) {
+    return useQuery({
+        queryKey: ['attendance-staff', outletId ?? ''],
+        queryFn: async () => (await attendanceApi.staff(outletId)).data ?? [],
+        enabled
+    });
+}
 
 const offDays = makeResourceHooks<OffDay>('off-days', attendanceApi.offDays, 'Off day');
 export const useOffDays = offDays.useList;
@@ -141,73 +146,35 @@ export function useRejectTimesheet() {
 }
 
 // ---- Shift planner ----
-export function usePlannerAssignments(params?: ListParams) {
+export function usePlannerResolve(params: { from: string; to: string; outlet_id?: string }) {
     return useQuery({
-        queryKey: ['shift-assignments', params ?? {}],
-        queryFn: () => attendanceApi.listAssignments(params)
+        queryKey: ['shift-planner', params],
+        queryFn: () => attendanceApi.resolvePlanner(params),
+        // The last week stays on screen while the next one loads.
+        placeholderData: (prev) => prev
     });
 }
 
-export function usePlannerResolve(range: { from: string; to: string } | null) {
-    return useQuery({
-        queryKey: ['shift-planner', range],
-        queryFn: () => attendanceApi.resolvePlanner({ from: range!.from, to: range!.to }),
-        enabled: !!range?.from && !!range?.to
-    });
-}
-
-/** Assign a shift onto a planner cell (employee, date). Optimistic-friendly: the
- *  caller refetches the resolved grid on settle. */
-export function useUpsertPlannerCell() {
+/**
+ * Changes single dates of the plan: `set` holds the new plan of a date, `clear` takes a change
+ * back so that the roster or the usual shift applies again.
+ */
+export function useChangePlanner() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (data: PlannerCellInput) => attendanceApi.upsertPlannerCell(data),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ['shift-planner'] });
+        mutationFn: async ({ set = [], clear = [] }: { set?: PlannerCellInput[]; clear?: { employee_id: string; date: string }[] }) => {
+            for (const cell of set) await attendanceApi.upsertPlannerCell(cell);
+            for (const cell of clear) await attendanceApi.clearPlannerCell(cell.employee_id, cell.date);
         },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to save shift'))
+        onError: (e) => toast.error(extractApiError(e, 'Failed to save the change')),
+        onSettled: () => {
+            qc.invalidateQueries({ queryKey: ['shift-planner'] });
+            qc.invalidateQueries({ queryKey: [OVERRIDE_KEY] });
+        }
     });
 }
 
-/** Clear a planner cell (employee, date). */
-export function useClearPlannerCell() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: ({ employeeId, date }: { employeeId: string; date: string }) => attendanceApi.clearPlannerCell(employeeId, date),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ['shift-planner'] });
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to clear shift'))
-    });
-}
-
-export function useSaveAssignment() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (data: Partial<ShiftAssignment>) => attendanceApi.createAssignment(data),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ['shift-assignments'] });
-            qc.invalidateQueries({ queryKey: ['shift-planner'] });
-            toast.success('Shift assigned');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to assign shift'))
-    });
-}
-
-export function useDeleteAssignment() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (id: number | string) => attendanceApi.deleteAssignment(id),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ['shift-assignments'] });
-            qc.invalidateQueries({ queryKey: ['shift-planner'] });
-            toast.success('Assignment removed');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to remove assignment'))
-    });
-}
-
-// ---- Rosters + slots ----
+// ---- Rosters ----
 const ROSTER_KEY = 'shift-rosters';
 
 export function useRosters(params?: ListParams) {
@@ -217,47 +184,58 @@ export function useRosters(params?: ListParams) {
     });
 }
 
+/** A roster with everybody on it. Never served from the cache: the page edits what it loads. */
+export function useRoster(id: string | null) {
+    return useQuery({
+        queryKey: [ROSTER_KEY, 'plan', id],
+        queryFn: () => attendanceApi.rosters.get(id!),
+        enabled: !!id,
+        gcTime: 0
+    });
+}
+
+/** The rotations to fill a roster with: the platform's list until the company keeps its own. */
+export function useShiftPatterns() {
+    return useInheritedValue<ShiftPatterns>(SHIFT_PATTERNS_PATH);
+}
+
+/** Stores the company's own list of patterns, or goes back to the platform's list with null. */
+export function useSaveShiftPatterns() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (patterns: ShiftPattern[] | null) => (patterns ? inheritedApi.save<ShiftPatterns>(SHIFT_PATTERNS_PATH, 'tenant', { patterns }) : inheritedApi.reset<ShiftPatterns>(SHIFT_PATTERNS_PATH, 'tenant')),
+        onSuccess: (_r, patterns) => {
+            qc.invalidateQueries({ queryKey: ['inherited-setting', SHIFT_PATTERNS_PATH] });
+            toast.success(patterns ? 'Patterns saved' : 'Back to the standard patterns');
+        },
+        onError: (e) => toast.error(extractApiError(e, 'Failed to save the patterns'))
+    });
+}
+
+/** Saves a roster as a whole: its name, cycle, people and days. */
 export function useSaveRoster() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (data: Partial<ShiftRoster>) => attendanceApi.rosters.create(data),
+        mutationFn: (plan: RosterPlan) => attendanceApi.rosters.save(plan),
         onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [ROSTER_KEY] });
-            toast.success('Roster created');
+            qc.invalidateQueries({ queryKey: [ROSTER_KEY, 'list'] });
+            qc.invalidateQueries({ queryKey: ['shift-planner'] });
+            toast.success('Roster saved');
         },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to create roster'))
+        onError: (e) => toast.error(extractApiError(e, 'Failed to save the roster'))
     });
 }
 
 export function useDeleteRoster() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (id: number | string) => attendanceApi.rosters.remove(id),
+        mutationFn: (id: string) => attendanceApi.rosters.remove(id),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: [ROSTER_KEY] });
+            qc.invalidateQueries({ queryKey: ['shift-planner'] });
             toast.success('Roster deleted');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to delete roster'))
-    });
-}
-
-export function useRosterSlots(rosterId: number | string | null) {
-    return useQuery({
-        queryKey: [ROSTER_KEY, 'slots', rosterId],
-        queryFn: () => attendanceApi.rosters.listSlots(rosterId!),
-        enabled: !!rosterId
-    });
-}
-
-export function useUpsertRosterSlot(rosterId: number | string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (data: Partial<RosterSlot>) => attendanceApi.rosters.upsertSlot(rosterId, data),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [ROSTER_KEY, 'slots', rosterId] });
-            toast.success('Slot saved');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to save slot'))
     });
 }
 

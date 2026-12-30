@@ -1,8 +1,9 @@
-/** erp-api attendance endpoints: records, work-shifts, rotations, off-days,
- *  timesheets (+ approvals), shift-planner rosters/assignments/overrides. */
+/** erp-api attendance endpoints: records, work shifts, off days, timesheets (+ approvals),
+ *  rosters, the shift planner and overrides. */
 
 import { apiClient } from '@/lib/api/client';
 import { type ListParams, type Paginated } from '@/lib/api/drf';
+import { type PatternStep } from '@/lib/roster';
 
 const ATT = '/hrm/attendance';
 
@@ -41,31 +42,6 @@ export interface WorkShiftSchedule {
     is_working_day?: boolean;
     [key: string]: unknown;
 }
-
-/** erp-api ShiftRotation: each shift runs `run_duration run_unit`, then a break of
- *  `break_duration break_unit` before the next shift in `shift_ids` takes over. */
-export interface ShiftRotation {
-    id: number | string;
-    title?: string;
-    shift_ids?: string[];
-    /** Shift names in rotation order (list view only). */
-    shift_names?: string[];
-    run_duration?: number;
-    run_unit?: string;
-    break_duration?: number;
-    break_unit?: string;
-    next_change_date?: string | null;
-    is_active?: boolean;
-    [key: string]: unknown;
-}
-
-/** Units the rotation scheduler understands (singular or plural, any case). */
-export const ROTATION_UNITS = [
-    { value: 'Day', label: 'Day(s)' },
-    { value: 'Week', label: 'Week(s)' },
-    { value: 'Month', label: 'Month(s)' },
-    { value: 'Year', label: 'Year(s)' }
-] as const;
 
 /** A day off granted to one employee (erp-api OffDay). Public holidays are a separate model. */
 export interface OffDay {
@@ -140,29 +116,49 @@ export interface TimesheetEntry {
     [key: string]: unknown;
 }
 
-export interface ShiftRoster {
-    id: number | string;
-    name?: string;
-    title?: string;
-    outlet?: number | string;
-    cycle_days?: number;
-    start_date?: string;
-    end_date?: string;
-    status?: string;
-    [key: string]: unknown;
+/** Somebody whose hours are kept: active staff, without directors who do not work as staff. */
+export interface StaffMember {
+    id: string;
+    name: string;
+    employee_number?: string;
+    outlet_id?: string;
 }
 
-/** A per-(employee, cycle-day) slot within a rotating roster. */
-export interface RosterSlot {
+/** A roster in the list. */
+export interface RosterSummary {
     id: string;
-    roster_id?: string;
-    employee_id?: string;
-    cycle_day?: number;
+    name: string;
+    cycle_days: number;
+    start_date: string;
+    people: number;
+}
+
+/** What one person does on one day of the cycle (from 1). Days left out follow their usual shift. */
+export interface RosterDay {
+    cycle_day: number;
     start_time?: string;
     end_time?: string;
-    is_off_day?: boolean;
-    [key: string]: unknown;
+    is_off_day: boolean;
 }
+
+/** A roster as a whole: it is read and saved with everybody on it. */
+export interface RosterPlan {
+    id?: string;
+    name: string;
+    cycle_days: number;
+    start_date: string;
+    people: { employee_id: string; name?: string; days: RosterDay[] }[];
+}
+
+/** The rotations a roster can be filled with (inherited setting `shift-patterns`). */
+export interface ShiftPattern {
+    name: string;
+    steps: PatternStep[];
+}
+export interface ShiftPatterns {
+    patterns: ShiftPattern[];
+}
+export const SHIFT_PATTERNS_PATH = '/hrm/attendance/shift-patterns';
 
 /** A one-off attendance override for an employee on a date (extra shift, off, etc.). */
 export interface AttendanceOverride {
@@ -194,36 +190,28 @@ export const OVERRIDE_TYPES: { value: OverrideType; label: string }[] = [
     { value: 'half_day', label: 'Half day' }
 ];
 
-export interface ShiftAssignment {
-    id: number | string;
-    roster?: number;
-    employee?: number | string;
-    employee_name?: string;
-    work_shift?: number;
-    work_shift_name?: string;
-    date?: string;
-    [key: string]: unknown;
-}
-
-/** A resolved per-employee/per-day planner cell from /shift-planner. */
+/** What somebody is planned to work on a date, and where that comes from: a change made for the
+ *  date, their roster, their own shift, or the company's shift. */
 export interface PlannerCell {
-    employee?: number | string;
-    employee_name?: string;
-    date?: string;
+    employee: string;
+    date: string;
     work_shift_id?: string;
     shift_name?: string;
     start_time?: string;
     end_time?: string;
-    is_off?: boolean;
-    override_id?: string;
-    [key: string]: unknown;
+    is_off: boolean;
+    source: 'override' | 'roster' | 'employee' | 'default';
 }
 
-/** Upsert payload for a single drawable planner cell. */
+export interface Planner {
+    staff: StaffMember[];
+    data: PlannerCell[];
+}
+
+/** A change for one date: a shift, hours of its own, or a day off when neither is given. */
 export interface PlannerCellInput {
     employee_id: string;
     date: string;
-    /** Omit / empty => an explicit off-duty cell. */
     work_shift_id?: string;
     start_time?: string;
     end_time?: string;
@@ -271,27 +259,14 @@ export const attendanceApi = {
                 is_working_day: data.is_working_day ?? true
             })
     },
-    rotations: crud<ShiftRotation>('rotations'),
     offDays: crud<OffDay>('off-days'),
+    /** People whose hours are kept, of one outlet or of the company. */
+    staff: (outletId?: string) => apiClient.get<{ data: StaffMember[] }>(`${ATT}/staff`, outletId ? { outlet_id: outletId } : undefined),
     rosters: {
-        ...crud<ShiftRoster>('rosters'),
-        // erp-api roster create takes {name, cycle_days, start_date}; no PUT (delete only).
-        create: (data: Partial<ShiftRoster>) =>
-            apiClient.post<ShiftRoster>(`${ATT}/rosters/`, {
-                name: data.name,
-                cycle_days: data.cycle_days,
-                start_date: data.start_date
-            }),
-        // Slots: GET lists a roster's slots; PUT upserts ONE (employee, cycle_day) slot.
-        listSlots: (rosterId: number | string) => apiClient.get<Paginated<RosterSlot> | RosterSlot[]>(`${ATT}/rosters/${rosterId}/slots`),
-        upsertSlot: (rosterId: number | string, data: Partial<RosterSlot>) =>
-            apiClient.put<RosterSlot>(`${ATT}/rosters/${rosterId}/slots`, {
-                employee_id: data.employee_id,
-                cycle_day: data.cycle_day,
-                start_time: data.start_time,
-                end_time: data.end_time,
-                is_off_day: data.is_off_day ?? false
-            })
+        list: (params?: ListParams) => apiClient.get<Paginated<RosterSummary> | RosterSummary[]>(`${ATT}/rosters`, params),
+        get: (id: string) => apiClient.get<RosterPlan>(`${ATT}/rosters/${id}`),
+        save: (plan: RosterPlan) => (plan.id ? apiClient.put<RosterPlan>(`${ATT}/rosters/${plan.id}`, plan) : apiClient.post<RosterPlan>(`${ATT}/rosters`, plan)),
+        remove: (id: string) => apiClient.delete<void>(`${ATT}/rosters/${id}`)
     },
     rules: crud<AttendanceRule>('rules'),
 
@@ -315,21 +290,15 @@ export const attendanceApi = {
         reject: (id: number | string, reason: string) => apiClient.post<Timesheet>(`${ATT}/timesheets/${id}/reject/`, { reason })
     },
 
-    // Roster assignments (erp-api: /hrm/attendance/assignments).
-    listAssignments: (params?: ListParams) => apiClient.get<Paginated<ShiftAssignment> | ShiftAssignment[]>(`${ATT}/assignments/`, params),
-    createAssignment: (data: Partial<ShiftAssignment>) => apiClient.post<ShiftAssignment>(`${ATT}/assignments/`, data),
-    // NOTE: erp-api has no DELETE on an assignment (gap) — only create/list.
-    deleteAssignment: (id: number | string) => apiClient.delete<void>(`${ATT}/assignments/${id}/`),
     // Roster overrides (erp-api: /hrm/attendance/overrides).
     listOverrides: (params?: ListParams) => apiClient.get<Paginated<AttendanceOverride> | AttendanceOverride[]>(`${ATT}/overrides/`, params),
     createOverride: (data: Partial<AttendanceOverride>) => apiClient.post<AttendanceOverride>(`${ATT}/overrides/`, data),
     updateOverride: (id: string, data: Partial<AttendanceOverride>) => apiClient.put<AttendanceOverride>(`${ATT}/overrides/${id}/`, data),
     // Planner cells are override rows, so deleting a planner row clears its cell.
     deleteOverride: (id: string) => apiClient.delete<void>(`${ATT}/overrides/${id}/`),
-    // Resolved per-cell planner grid (erp-api GET /hrm/attendance/shift-planner).
-    resolvePlanner: (params: { from: string; to: string; employee_ids?: string }) => apiClient.get<{ results?: PlannerCell[]; data?: PlannerCell[] } | PlannerCell[]>(`${ATT}/shift-planner`, params),
-    // Upsert one drawable cell (PUT) — assigns a shift onto (employee, date).
-    upsertPlannerCell: (data: PlannerCellInput) => apiClient.put<PlannerCell>(`${ATT}/shift-planner/cell`, data),
-    // Clear one cell (DELETE by employee_id + date query).
+    // The staff of an outlet and what each is planned to work on every day of the range.
+    resolvePlanner: (params: { from: string; to: string; outlet_id?: string }) => apiClient.get<Planner>(`${ATT}/shift-planner`, params),
+    upsertPlannerCell: (data: PlannerCellInput) => apiClient.put<unknown>(`${ATT}/shift-planner/cell`, data),
+    // Takes back the change of one date; the roster or the usual shift applies again.
     clearPlannerCell: (employeeId: string, date: string) => apiClient.delete<void>(`${ATT}/shift-planner/cell?employee_id=${encodeURIComponent(employeeId)}&date=${encodeURIComponent(date)}`)
 };

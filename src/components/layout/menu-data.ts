@@ -122,7 +122,6 @@ export const APP_MENU: MenuSection[] = [
                     { label: 'Timesheets', to: '/hrm/attendance/timesheets', permissions: ['hrm.attendance.view'] },
                     { label: 'Work Shifts', to: '/hrm/attendance/work-shifts', permissions: ['hrm.attendance.manage'] },
                     { label: 'Rosters', to: '/hrm/attendance/rosters', permissions: ['hrm.attendance.manage'] },
-                    { label: 'Shift Rotations', to: '/hrm/attendance/shift-rotations', permissions: ['hrm.attendance.manage'] },
                     { label: 'Overrides', to: '/hrm/attendance/overrides', permissions: ['hrm.attendance.manage'] },
                     { label: 'Off Days', to: '/hrm/attendance/off-days', permissions: ['hrm.attendance.manage'] },
                     { label: 'Work Sites', to: '/hrm/attendance/work-sites', permissions: ['hrm.attendance.manage'] },

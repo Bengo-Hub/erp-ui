@@ -1,25 +1,31 @@
-# Sprint 8: Clock-in on one shared tablet, and staff from the logins (2026-12-30)
+# Sprint 8: Clock-in on one shared device, staff from the logins, and rosters (2026-12-30)
 
 Follows [Sprint 7](./sprint-7-hardening.md). A small business without a fingerprint or face terminal
-needs a simple way to record who came in and when. One tablet at the entrance is enough. The rules
-are described in erp-api `docs/time-attendance.md`.
+needs a simple way to record who came in and when. One tablet, laptop or desktop at the entrance is
+enough. The rules are described in erp-api `docs/time-attendance.md`.
 
 ## Built
 | Area | Change |
 |---|---|
-| Clock-in station | HR, Attendance, Clock-in Stations: an admin adds a station for an outlet and links the tablet to it ("Use this device", or a link for another device). The tablet then stays on `/clock`, with nobody signed in |
-| Clocking | A person taps their name, chooses a 4-digit PIN the first time and uses it after that. The tablet takes a photo for HR. The same two taps clock them out. Five wrong PINs lock the name for five minutes, and HR can clear a forgotten PIN |
-| Till | A shift somebody starts on the POS clocks them in when they have not clocked in yet, and ending it clocks them out. Only for companies whose plan has ERP; a shift the system closes by itself is not counted |
+| Clock-in station | HR, Attendance, Clock-in Stations: an admin adds a station for an outlet and links a device to it ("Use this device", or a link for another device). The device then stays on `/clock`, with nobody signed in |
+| Clocking | A person taps their name, chooses a 4-digit PIN the first time and uses it after that. The same two taps clock them out. No photo is taken unless a company switches that on. Five wrong PINs lock the name for five minutes, and HR can clear a forgotten PIN |
+| Till | A shift somebody starts on the POS clocks them in when they have not clocked in yet, and ending it clocks them out. The station has the last word. Only for companies whose plan has ERP; a shift the system closes by itself is not counted |
 | Month sheet | HR, Attendance, Month Sheet: present, off and absent per person per day, to enter a paper register or correct a month. A day with real clock times is never overwritten |
 | Settings | Attendance settings are inherited from the platform. A company changes only what differs and can go back. The platform's own values are under Platform, HR |
 | Staff | Employees, "Bring in staff logins" creates the employee records and outlets from the logins a company already has. It also runs by itself when a company first gets a plan with ERP |
-| Attendance per person | "Clocks in at work", "Clocks in anywhere" or "Not followed" on the employee form. An owner is normally the last one: not on the tablet and never marked absent |
+| Attendance per person | "Clocks in at work", "Clocks in anywhere" or "Not followed" on the employee form. An owner is normally the last one: not on the station and never marked absent |
 | Exit | Completing an exit closes the person's login in auth-api, which ends their sessions and closes them in the other services. Taking them back opens it again. The company's only admin is never locked out |
+| Rosters | A roster is one page (`rosters/[id]`) with the people down the side and the days of the cycle across. A click on a day offers the shifts, a straight day (from the start of the first shift to the end of the last, with the next day off when wanted), other hours or a day off. Every row says in words what the person gets, with the hours a week and a warning after more than 6 days without rest; the bottom rows count who is there for each shift. One Save stores the whole plan |
+| Rotations | Merged into the roster page as "Fill with a rotation": steps such as 5 days early, 1 straight day, 1 day off, for the people who are ticked, with an option that spreads the days off. The ready patterns are platform defaults; a company can keep its own. The Shift Rotations page is gone and its address leads to the rosters |
+| Shift planner | Shows what the rosters and usual shifts give for a week, date by date. A change is for one date only, is marked with a dot and can be taken back. The columns used to be one day behind the calendar in Kenya |
+
+The day logic is in `src/lib/roster.ts` and `src/lib/iso-date.ts` (tests in `node-tests/roster.test.ts`),
+the shared day buttons and choices in `src/components/attendance/day-picker.tsx`.
 
 ## Open
-- Photos have no retention limit yet. They are personal data, so a company needs a period after which
-  they are removed (Data Protection Act, 2019). Staff should be told that a photo is taken.
 - The station needs a connection. A clock-in during an outage is entered on the month sheet.
+- A company that switches photos on has no retention limit for them yet. They are personal data, so
+  they need a period after which they are removed (Data Protection Act, 2019).
 - `RemoveTenantMember` in auth-api (an admin removing a member by hand) sends no event, so other
   services learn of it only when the session ends.
 - ESS settings still have one row per company and do not inherit from the platform.

@@ -1,371 +1,251 @@
-"use client";
+'use client';
 
-import { ChevronLeft, ChevronRight, Eraser, Paintbrush } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CalendarRange, ChevronLeft, ChevronRight, Eraser, PaintBucket } from 'lucide-react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useMemo, useState } from 'react';
 
-import { Button, Card } from "@/components/ui/base";
-import { Combobox } from "@/components/ui/combobox";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { PageHeader } from "@/components/ui/page-header";
-import { IconButton } from "@/components/ui/tooltip";
-import {
-  useClearPlannerCell,
-  usePlannerResolve,
-  useUpsertPlannerCell,
-  useWorkShifts,
-} from "@/hooks/use-attendance";
-import { useEmployeeOptions } from "@/hooks/use-employee-options";
-import { normalizeList } from "@/lib/api/drf";
-import { type PlannerCell, type WorkShift } from "@/lib/api/attendance";
-import { formatDateParts } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { DayBrush, DayButton, DayPicker, type DayPick } from '@/components/attendance/day-picker';
+import { Button, Card } from '@/components/ui/base';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { PageHeader } from '@/components/ui/page-header';
+import { SearchInput } from '@/components/ui/search-input';
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/states';
+import { IconButton } from '@/components/ui/tooltip';
+import { useChangePlanner, usePlannerResolve, useWorkShifts } from '@/hooks/use-attendance';
+import { type PlannerCell, type PlannerCellInput, type StaffMember, type WorkShift } from '@/lib/api/attendance';
+import { normalizeList } from '@/lib/api/drf';
+import { todayISO } from '@/lib/format';
+import { addDays, dayLabel, mondayOf } from '@/lib/iso-date';
+import { covers, usableShifts, type DayPlan } from '@/lib/roster';
+import { dayColor } from '@/lib/shift-colors';
+import { cn } from '@/lib/utils';
+import { useOutletFilterStore } from '@/store/outlet-filter';
 
-import { CellPopover, type ShiftPick } from "./_cell-popover";
-import { OFF_COLOR, shiftColor } from "./_shift-colors";
-
-function startOfWeek(d: Date) {
-  const x = new Date(d);
-  const day = (x.getDay() + 6) % 7; // Monday = 0
-  x.setDate(x.getDate() - day);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-function iso(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
-function isToday(d: Date) {
-  return iso(d) === iso(new Date());
+function cellDay(cell: PlannerCell | undefined): DayPlan {
+    if (!cell) return null;
+    if (cell.is_off) return 'off';
+    return cell.start_time && cell.end_time ? { start: cell.start_time.slice(0, 5), end: cell.end_time.slice(0, 5) } : null;
 }
 
-interface PendingClear {
-  scope: "row" | "week";
-  employeeId?: string;
-  employeeName?: string;
-}
+const SOURCE: Record<PlannerCell['source'], string> = { override: 'changed for this date', roster: 'from the roster', employee: 'their usual shift', default: 'the shift of the company' };
 
+/**
+ * One week, date by date. It shows what the rosters and usual shifts give, and a click changes a
+ * single date. The changes of a date never touch the roster itself.
+ */
 export default function ShiftPlannerPage() {
-  const { options: employees } = useEmployeeOptions();
-  const { data: shiftsData } = useWorkShifts({ page_size: 200 });
-  const shifts = useMemo(() => normalizeList<WorkShift>(shiftsData).results, [shiftsData]);
+    const base = `/${useParams()?.orgSlug}/hrm/attendance`;
+    const { data: shiftsData } = useWorkShifts({ page_size: 200 });
+    const shifts = useMemo(() => usableShifts(normalizeList<WorkShift>(shiftsData).results), [shiftsData]);
+    const outletId = useOutletFilterStore((s) => s.selectedOutlet?.id);
 
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  // Active "brush": when set, clicking a cell paints this shift directly.
-  const [brush, setBrush] = useState<string>("");
-  // Open popover keyed by "employeeId|date".
-  const [openCell, setOpenCell] = useState<string | null>(null);
-  const [pendingClear, setPendingClear] = useState<PendingClear | null>(null);
+    const today = todayISO();
+    const [monday, setMonday] = useState(() => mondayOf(today));
+    const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(monday, i)), [monday]);
+    const { data, isLoading, error, refetch } = usePlannerResolve({ from: days[0], to: days[6], outlet_id: outletId });
+    const change = useChangePlanner();
 
-  const upsert = useUpsertPlannerCell();
-  const clear = useClearPlannerCell();
+    const [search, setSearch] = useState('');
+    const [brush, setBrush] = useState<DayPlan | undefined>(undefined);
+    const [openCell, setOpenCell] = useState<string | null>(null);
+    const [clearing, setClearing] = useState<StaffMember | 'week' | null>(null);
 
-  const days = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => new Date(weekStart.getTime() + i * 86400000)),
-    [weekStart],
-  );
-  const range = useMemo(() => ({ from: iso(days[0]), to: iso(days[6]) }), [days]);
+    const cells = useMemo(() => new Map((data?.data ?? []).map((c) => [`${c.employee}|${c.date.slice(0, 10)}`, c])), [data]);
+    const staff = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        return (data?.staff ?? []).filter((p) => !term || p.name.toLowerCase().includes(term) || p.employee_number?.toLowerCase().includes(term));
+    }, [data, search]);
+    const changedDates = (people: StaffMember[]) => people.flatMap((p) => days.filter((d) => cells.get(`${p.id}|${d}`)?.source === 'override').map((date) => ({ employee_id: p.id, date })));
 
-  const { data, isLoading, error, refetch } = usePlannerResolve(range);
+    const planned = (employeeId: string, date: string, day: DayPlan): PlannerCellInput => {
+        if (!day || day === 'off') return { employee_id: employeeId, date };
+        const shift = shifts.find((s) => s.start === day.start && s.end === day.end);
+        return { employee_id: employeeId, date, work_shift_id: shift?.id, start_time: day.start, end_time: day.end };
+    };
+    const pick = (employeeId: string, date: string, p: DayPick) => {
+        setOpenCell(null);
+        const set = [planned(employeeId, date, p.day)];
+        if (p.restAfter) set.push(planned(employeeId, addDays(date, 1), 'off'));
+        change.mutate({ set });
+    };
 
-  const cells: PlannerCell[] = useMemo(() => {
-    if (Array.isArray(data)) return data;
-    return data?.results ?? data?.data ?? [];
-  }, [data]);
+    const toClear = clearing === null ? [] : changedDates(clearing === 'week' ? staff : [clearing]);
+    const anyChanged = changedDates(staff).length > 0;
 
-  const byKey = useMemo(() => {
-    const m = new Map<string, PlannerCell>();
-    for (const c of cells) m.set(`${c.employee}|${c.date?.slice(0, 10)}`, c);
-    return m;
-  }, [cells]);
-
-  const rows = useMemo(() => {
-    const present = new Map<string, string>();
-    for (const c of cells) {
-      if (c.employee != null) present.set(String(c.employee), c.employee_name || `#${c.employee}`);
-    }
-    if (present.size) return Array.from(present, ([id, name]) => ({ id, name }));
-    return employees.slice(0, 30).map((o) => ({ id: o.value, name: o.label }));
-  }, [cells, employees]);
-
-  const shiftOptions = useMemo(
-    () => shifts.map((s) => ({ value: String(s.id), label: s.name ?? `Shift ${s.id}` })),
-    [shifts],
-  );
-
-  const shiftWeek = (delta: number) =>
-    setWeekStart((w) => new Date(w.getTime() + delta * 7 * 86400000));
-
-  // ---- Persistence helpers ----
-  const assign = (employeeId: string, date: string, shift: WorkShift) =>
-    upsert.mutate({
-      employee_id: employeeId,
-      date,
-      work_shift_id: String(shift.id),
-      start_time: shift.start_time,
-      end_time: shift.end_time,
-    });
-
-  const markOff = (employeeId: string, date: string) =>
-    upsert.mutate({ employee_id: employeeId, date, work_shift_id: "" });
-
-  const clearCell = (employeeId: string, date: string) =>
-    clear.mutate({ employeeId, date });
-
-  const applyPick = (employeeId: string, date: string, pick: ShiftPick) => {
-    if (pick.clear) clearCell(employeeId, date);
-    else if (pick.off) markOff(employeeId, date);
-    else if (pick.shift) assign(employeeId, date, pick.shift);
-    setOpenCell(null);
-  };
-
-  // Click handler: brush mode paints directly; otherwise open the picker.
-  const handleCellClick = (employeeId: string, date: string, key: string) => {
-    const brushed = shifts.find((s) => String(s.id) === brush);
-    if (brushed) {
-      assign(employeeId, date, brushed);
-      return;
-    }
-    setOpenCell((k) => (k === key ? null : key));
-  };
-
-  // Quick-fill an employee's whole visible week with the active brush shift.
-  const fillRow = (employeeId: string) => {
-    const brushed = shifts.find((s) => String(s.id) === brush);
-    if (!brushed) return;
-    for (const d of days) assign(employeeId, iso(d), brushed);
-  };
-
-  // ---- Bulk clears (confirmed) ----
-  const runClear = () => {
-    if (!pendingClear) return;
-    if (pendingClear.scope === "row" && pendingClear.employeeId) {
-      for (const d of days) clearCell(pendingClear.employeeId, iso(d));
-    } else if (pendingClear.scope === "week") {
-      for (const r of rows) for (const d of days) clearCell(r.id, iso(d));
-    }
-    setPendingClear(null);
-  };
-
-  const brushShift = shifts.find((s) => String(s.id) === brush);
-
-  return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <PageHeader
-        title="Shift Planner"
-        subtitle="Click a cell to roster a shift — or pick a brush and paint the week"
-        actions={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => shiftWeek(-1)} aria-label="Previous week">
-              <ChevronLeft className="size-4" />
-            </Button>
-            <span className="px-2 text-sm font-medium text-foreground">
-              {formatDateParts(days[0], { month: "short", day: "numeric" })} –{" "}
-              {formatDateParts(days[6], { month: "short", day: "numeric" })}
-            </span>
-            <Button variant="outline" size="sm" onClick={() => shiftWeek(1)} aria-label="Next week">
-              <ChevronRight className="size-4" />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setWeekStart(startOfWeek(new Date()))}>
-              Today
-            </Button>
-          </div>
-        }
-      />
-
-      {/* Brush + bulk-clear toolbar */}
-      <Card className="flex flex-wrap items-center gap-3 p-3">
-        <div className="flex items-center gap-2">
-          <Paintbrush className="size-4 text-muted-foreground" aria-hidden />
-          <span className="text-xs font-semibold text-foreground">Brush</span>
-          <div className="w-56">
-            <Combobox
-              value={brush}
-              onChange={setBrush}
-              options={shiftOptions}
-              placeholder="Pick a shift to paint…"
-              searchPlaceholder="Search shifts…"
+    return (
+        <div className="space-y-4 p-4 sm:p-6">
+            <PageHeader
+                title="Shift Planner"
+                subtitle="Who works when, date by date. Click a day to change that date only."
+                actions={
+                    <>
+                        <Link href={`${base}/rosters`} className="inline-flex items-center rounded-lg border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent">
+                            <CalendarRange className="mr-1.5 size-4" aria-hidden /> Repeating rosters
+                        </Link>
+                        <div className="flex items-center gap-1">
+                            <Button variant="outline" size="sm" onClick={() => setMonday(addDays(monday, -7))} aria-label="Previous week">
+                                <ChevronLeft className="size-4" />
+                            </Button>
+                            <span className="min-w-[8.5rem] text-center text-sm font-medium text-foreground">
+                                {dayLabel(days[0], { day: 'numeric', month: 'short' })} to {dayLabel(days[6], { day: 'numeric', month: 'short' })}
+                            </span>
+                            <Button variant="outline" size="sm" onClick={() => setMonday(addDays(monday, 7))} aria-label="Next week">
+                                <ChevronRight className="size-4" />
+                            </Button>
+                            <Button variant="ghost" size="sm" disabled={monday === mondayOf(today)} onClick={() => setMonday(mondayOf(today))}>
+                                This week
+                            </Button>
+                        </div>
+                    </>
+                }
             />
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {brushShift
-            ? "Click cells to paint, or use the row fill button. Clear the brush to open the per-cell picker."
-            : "No brush — click any cell to choose a shift."}
-        </p>
-        <div className="ml-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setPendingClear({ scope: "week" })}
-            disabled={rows.length === 0}
-          >
-            <Eraser className="mr-1.5 size-4" /> Clear week
-          </Button>
-        </div>
-      </Card>
 
-      {/* Shift legend */}
-      {shifts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs">
-          {shifts.map((s) => {
-            const c = shiftColor(s.id);
-            return (
-              <span key={s.id} className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <span className={cn("size-2.5 rounded-full", c.dot)} aria-hidden />
-                <span className="font-medium text-foreground">{s.name}</span>
-                {(s.start_time || s.end_time) && (
-                  <span className="opacity-70">
-                    {s.start_time}–{s.end_time}
-                  </span>
-                )}
-              </span>
-            );
-          })}
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className={cn("size-2.5 rounded-full", OFF_COLOR.dot)} aria-hidden />
-            Off-duty
-          </span>
-        </div>
-      )}
-
-      <Card>
-        {error ? (
-          <ErrorState error={error} onRetry={refetch} />
-        ) : isLoading ? (
-          <LoadingState />
-        ) : rows.length === 0 ? (
-          <EmptyState
-            title="No roster data"
-            description="Assign shifts to employees to populate the planner."
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-border bg-accent/5">
-                  <th className="sticky left-0 z-10 bg-card px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Employee
-                  </th>
-                  {days.map((d) => (
-                    <th
-                      key={iso(d)}
-                      className={cn(
-                        "px-3 py-3 text-center text-xs font-semibold text-muted-foreground",
-                        isToday(d) && "bg-primary/5 text-primary",
-                      )}
-                    >
-                      <div>{formatDateParts(d, { weekday: "short" })}</div>
-                      <div className="font-normal">{d.getDate()}</div>
-                    </th>
-                  ))}
-                  <th className="px-2 py-3" aria-label="Row actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((emp) => (
-                  <tr key={emp.id} className="border-b border-border/60">
-                    <td className="sticky left-0 z-10 bg-card px-4 py-3 font-medium text-foreground">
-                      {emp.name}
-                    </td>
-                    {days.map((d) => {
-                      const date = iso(d);
-                      const key = `${emp.id}|${date}`;
-                      const c = byKey.get(key);
-                      const hasShift = !!c?.shift_name && !c?.is_off;
-                      const isOff = !!c?.is_off;
-                      const color = hasShift
-                        ? shiftColor(c?.work_shift_id ?? c?.shift_name)
-                        : OFF_COLOR;
-                      return (
-                        <td key={date} className="relative px-2 py-2 text-center align-middle">
-                          <button
-                            type="button"
-                            onClick={() => handleCellClick(emp.id, date, key)}
-                            aria-label={
-                              hasShift
-                                ? `${emp.name} ${date}: ${c?.shift_name}`
-                                : `Assign shift for ${emp.name} on ${date}`
-                            }
-                            className={cn(
-                              "flex min-h-[42px] w-full min-w-[68px] items-center justify-center rounded-md border px-2 py-1.5 text-xs transition-colors",
-                              hasShift
-                                ? cn(color.bg, color.text, color.border)
-                                : isOff
-                                  ? cn(OFF_COLOR.bg, OFF_COLOR.text, "border-dashed", OFF_COLOR.border)
-                                  : "border-dashed border-border bg-transparent text-muted-foreground/40 hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
-                            )}
-                          >
-                            {hasShift ? (
-                              <span className="flex flex-col leading-tight">
-                                <span className="font-semibold">{c?.shift_name}</span>
-                                {c?.start_time && (
-                                  <span className="text-[10px] opacity-80">
-                                    {c.start_time}–{c.end_time}
-                                  </span>
-                                )}
-                              </span>
-                            ) : isOff ? (
-                              <span className="font-medium">Off</span>
+            <Card>
+                <div className="space-y-3 border-b border-border p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SearchInput value={search} onChange={setSearch} placeholder="Search by name or staff number" className="w-full sm:w-72" />
+                        <Button variant="outline" size="sm" className="ml-auto h-[38px]" disabled={!anyChanged || change.isPending} onClick={() => setClearing('week')}>
+                            <Eraser className="mr-1.5 size-4" /> Take back all changes
+                        </Button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <DayBrush shifts={shifts} value={brush} onChange={setBrush} />
+                        <p className="text-xs text-muted-foreground">
+                            {brush === undefined ? (
+                                <>
+                                    Choose a colour to paint several days. A dot <span className="mx-0.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden /> marks a day that was changed by hand.
+                                </>
                             ) : (
-                              <span aria-hidden>+</span>
+                                'Now click the days to paint. Click the colour again to stop.'
                             )}
-                          </button>
-                          {openCell === key && (
-                            <CellPopover
-                              shifts={shifts}
-                              hasValue={!!c}
-                              onPick={(pick) => applyPick(emp.id, date, pick)}
-                              onClose={() => setOpenCell(null)}
-                            />
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="px-2 py-2 text-right align-middle">
-                      <div className="flex justify-end gap-1">
-                        <IconButton
-                          label={brushShift ? `Fill week with ${brushShift.name}` : "Pick a brush to fill the row"}
-                          onClick={() => fillRow(emp.id)}
-                          disabled={!brushShift}
-                        >
-                          <Paintbrush className="size-4" />
-                        </IconButton>
-                        <IconButton
-                          label="Clear this employee's week"
-                          onClick={() =>
-                            setPendingClear({ scope: "row", employeeId: emp.id, employeeName: emp.name })
-                          }
-                        >
-                          <Eraser className="size-4 text-destructive" />
-                        </IconButton>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+                        </p>
+                    </div>
+                </div>
 
-      <p className="text-center text-xs text-muted-foreground">
-        Roster is resolved from shift assignments, rotations and per-date overrides. Changes save instantly.
-      </p>
+                {error ? (
+                    <ErrorState error={error} onRetry={refetch} />
+                ) : isLoading ? (
+                    <TableSkeleton cols={8} />
+                ) : staff.length === 0 ? (
+                    <EmptyState title={search ? 'Nobody matches the search' : 'No staff here yet'} description={search ? undefined : 'Active staff of the chosen outlet show here. Directors and shareholders are left out unless they also work as staff.'} />
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full border-separate border-spacing-0 text-sm">
+                            <thead>
+                                <tr>
+                                    <th scope="col" className="sticky left-0 z-20 min-w-[9rem] border-b border-border bg-card px-3 py-2 text-left text-xs font-semibold text-muted-foreground sm:min-w-[13rem] sm:px-4">
+                                        {staff.length === 1 ? '1 person' : `${staff.length} people`}
+                                    </th>
+                                    {days.map((d) => (
+                                        <th key={d} scope="col" className={cn('border-b border-border px-1 py-2 text-center text-xs font-semibold', d === today ? 'bg-primary/10 text-primary' : 'text-muted-foreground')}>
+                                            <span className="block">{dayLabel(d, { weekday: 'short' })}</span>
+                                            <span className="block font-normal">{dayLabel(d, { day: 'numeric', month: 'short' })}</span>
+                                        </th>
+                                    ))}
+                                    <th className="border-b border-border" aria-label="Actions" />
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {staff.map((p) => (
+                                    <tr key={p.id}>
+                                        <th scope="row" className="sticky left-0 z-10 border-b border-border/60 bg-card px-3 py-2 text-left font-medium text-foreground sm:px-4">
+                                            {p.name}
+                                            {p.employee_number && <span className="block text-xs font-normal text-muted-foreground">{p.employee_number}</span>}
+                                        </th>
+                                        {days.map((date) => {
+                                            const key = `${p.id}|${date}`;
+                                            const cell = cells.get(key);
+                                            const day = cellDay(cell);
+                                            const changed = cell?.source === 'override';
+                                            const label = `${p.name}, ${dayLabel(date)}`;
+                                            return (
+                                                <td key={date} className={cn('border-b border-border/60 p-1', date === today && 'bg-primary/5')}>
+                                                    {cell ? (
+                                                        <DayButton
+                                                            day={day}
+                                                            shifts={shifts}
+                                                            label={label}
+                                                            marked={changed}
+                                                            title={SOURCE[cell.source]}
+                                                            onClick={() => (brush !== undefined ? pick(p.id, date, { day: brush }) : setOpenCell(openCell === key ? null : key))}
+                                                        />
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            aria-label={`${label}: nothing planned`}
+                                                            onClick={() => (brush !== undefined ? pick(p.id, date, { day: brush }) : setOpenCell(openCell === key ? null : key))}
+                                                            className="flex h-11 w-full min-w-[4.5rem] items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground/60 hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                        >
+                                                            +
+                                                        </button>
+                                                    )}
+                                                    {openCell === key && (
+                                                        <DayPicker
+                                                            shifts={shifts}
+                                                            current={day}
+                                                            title={`${label} only`}
+                                                            back={changed ? { label: 'Take back this change', onClick: () => { setOpenCell(null); change.mutate({ clear: [{ employee_id: p.id, date }] }); } } : undefined}
+                                                            onPick={(picked) => pick(p.id, date, picked)}
+                                                            onClose={() => setOpenCell(null)}
+                                                        />
+                                                    )}
+                                                </td>
+                                            );
+                                        })}
+                                        <td className="border-b border-border/60 px-1">
+                                            <div className="flex justify-end">
+                                                {brush !== undefined && (
+                                                    <IconButton label="Fill the whole week" side="left" disabled={change.isPending} onClick={() => change.mutate({ set: days.map((d) => planned(p.id, d, brush)) })}>
+                                                        <PaintBucket className="size-4 text-primary" />
+                                                    </IconButton>
+                                                )}
+                                                {changedDates([p]).length > 0 && (
+                                                    <IconButton label="Take back the changes of this person" side="left" disabled={change.isPending} onClick={() => setClearing(p)}>
+                                                        <Eraser className="size-4 text-muted-foreground" />
+                                                    </IconButton>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                            <tfoot>
+                                {shifts.map((s, n) => (
+                                    <tr key={s.id}>
+                                        <th scope="row" className="sticky left-0 z-10 bg-card px-3 py-1.5 text-left text-xs font-medium text-muted-foreground sm:px-4">
+                                            <span className="flex items-center gap-1.5">
+                                                <span className={cn('size-2.5 rounded-full', dayColor({ kind: 'shift', label: s.name, index: n }).dot)} aria-hidden />
+                                                On {s.name}
+                                            </span>
+                                        </th>
+                                        {days.map((d) => {
+                                            const people = staff.filter((p) => covers(cellDay(cells.get(`${p.id}|${d}`)), s)).length;
+                                            return (
+                                                <td key={d} className={cn('py-1.5 text-center text-xs tabular-nums', people ? 'text-foreground' : 'font-semibold text-amber-700 dark:text-amber-400', d === today && 'bg-primary/5')}>
+                                                    {people}
+                                                </td>
+                                            );
+                                        })}
+                                        <td />
+                                    </tr>
+                                ))}
+                            </tfoot>
+                        </table>
+                    </div>
+                )}
+            </Card>
 
-      <ConfirmDialog
-        open={!!pendingClear}
-        title={pendingClear?.scope === "row" ? "Clear this week's shifts?" : "Clear the whole week?"}
-        description={
-          pendingClear?.scope === "row"
-            ? `Remove all rostered shifts for ${pendingClear?.employeeName ?? "this employee"} across the visible week.`
-            : "Remove all rostered shifts for every employee in the visible week. This cannot be undone."
-        }
-        destructive
-        confirmLabel="Clear"
-        loading={clear.isPending}
-        onCancel={() => setPendingClear(null)}
-        onConfirm={runClear}
-      />
-    </div>
-  );
+            <ConfirmDialog
+                open={clearing !== null}
+                title={clearing === 'week' ? 'Take back all changes of this week?' : `Take back the changes of ${clearing?.name ?? ''}?`}
+                description={`${toClear.length === 1 ? 'One day goes' : `${toClear.length} days go`} back to the roster or the usual shift.`}
+                confirmLabel="Take back"
+                destructive
+                loading={change.isPending}
+                onCancel={() => setClearing(null)}
+                onConfirm={() => change.mutate({ clear: toClear }, { onSettled: () => setClearing(null) })}
+            />
+        </div>
+    );
 }

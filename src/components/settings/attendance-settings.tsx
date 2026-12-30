@@ -53,15 +53,7 @@ function Num({ editor, field, label, help, step = '1' }: { editor: Editor; field
             htmlFor={field}
             help={help}
         >
-            <Input
-                id={field}
-                type="number"
-                min={0}
-                step={step}
-                value={String(editor.draft[field] ?? '')}
-                disabled={!editor.canEdit}
-                onChange={(e) => editor.set({ [field]: Number(e.target.value) })}
-            />
+            <Input id={field} type="number" min={0} step={step} value={String(editor.draft[field] ?? '')} disabled={!editor.canEdit} onChange={(e) => editor.set({ [field]: Number(e.target.value) })} />
         </Field>
     );
 }
@@ -69,13 +61,7 @@ function Num({ editor, field, label, help, step = '1' }: { editor: Editor; field
 /** The attendance rules: clock-in stations, phones, devices, absence and overtime. */
 export function AttendanceSettingsCard({ scope, canEdit }: { scope: SettingScope; canEdit: boolean }) {
     return (
-        <InheritedSettingCard<AttendanceSettings>
-            path={INHERITED_PATHS.attendance}
-            scope={scope}
-            canEdit={canEdit}
-            title="Attendance rules"
-            description="Apply to every branch. A shift still sets its own grace period."
-        >
+        <InheritedSettingCard<AttendanceSettings> path={INHERITED_PATHS.attendance} scope={scope} canEdit={canEdit} title="Attendance rules" description="Apply to every branch. A shift still sets its own grace period.">
             {(editor) => {
                 const { draft, set, source } = editor;
                 const days = draft.default_working_days ?? [];
@@ -84,12 +70,7 @@ export function AttendanceSettingsCard({ scope, canEdit }: { scope: SettingScope
                         <Section title="Clock-in station" description="A shared tablet at work where staff tap their name.">
                             <Toggle editor={editor} field="station_pin" label="Ask for a PIN" help="Each person chooses 4 digits at their first clock-in." />
                             <Toggle editor={editor} field="station_photo" label="Take a photo" help="A clock-in without a photo still counts and is flagged for HR. Tell your staff that photos are taken and why." />
-                            <Toggle
-                                editor={editor}
-                                field="till_clock"
-                                label="Starting a shift on the till also clocks in"
-                                help="Only when the person has not clocked in yet. Ending the shift on the till clocks them out."
-                            />
+                            <Toggle editor={editor} field="till_clock" label="Starting a shift on the till also clocks in" help="Only when the person has not clocked in yet. Ending the shift on the till clocks them out." />
                         </Section>
                         <Section title="Phone clock-in" description="How clocking in on one's own phone treats location and photos.">
                             <Field
@@ -151,10 +132,7 @@ export function AttendanceSettingsCard({ scope, canEdit }: { scope: SettingScope
                                                     aria-pressed={on}
                                                     disabled={!canEdit}
                                                     onClick={() => set({ default_working_days: WEEKDAYS.filter((w) => (w === d ? !on : days.includes(w))) })}
-                                                    className={cn(
-                                                        'rounded-lg border px-3 py-1.5 text-sm disabled:opacity-60',
-                                                        on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground'
-                                                    )}
+                                                    className={cn('rounded-lg border px-3 py-1.5 text-sm disabled:opacity-60', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground')}
                                                 >
                                                     {d.slice(0, 3)}
                                                 </button>

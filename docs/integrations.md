@@ -117,7 +117,7 @@ Verbs via `ApiClient`: `GET list` (`?page,page_size,search,…`), `GET {id}/`, `
 | Payroll settings (components/earnings/deductions/benefits/loans/formulas/statutory/defaults) | `/hrm/payroll-settings/*`, `/hrm/payroll/components/*` | `payroll-settings.ts` |
 | HRM settings (departments/job-titles/job-groups, regions) | `/hrm/*-settings/*` | `hrm-settings.ts` |
 | Leave (requests/balances/entitlement/types/logs) | `/hrm/leave/*` | `leave.ts` |
-| Attendance (records/timesheets/shift-planner/work-shifts/rotations/off-days/rules/ess) | `/hrm/attendance/*` | `attendance.ts` |
+| Attendance (records/timesheets/shift-planner/work-shifts/rosters/shift-patterns/off-days/rules/ess) | `/hrm/attendance/*` | `attendance.ts` |
 | Training (courses/enrollments/evaluations) | `/hrm/training/*` | `training.ts` |
 | Performance (reviews) | `/hrm/performance/*` | `performance.ts` |
 | Recruitment (jobs/candidates/applications) | `/hrm/recruitment/*` | `recruitment.ts` |

@@ -73,7 +73,7 @@ Shared: `payroll/_pay-record-manager.tsx`. Payroll **formulas** live under Setti
 | `/{orgSlug}/hrm/leave/requests` (+ `/new`) | `hrm/leave/requests/page.tsx`, `…/new/page.tsx` |
 | `/{orgSlug}/hrm/leave/balances` · `/entitlement` · `/types` · `/logs` | `hrm/leave/*/page.tsx` |
 | `/{orgSlug}/hrm/attendance/shift-planner` | `hrm/attendance/shift-planner/page.tsx` (roster grid) |
-| `/{orgSlug}/hrm/attendance/records` · `/timesheets` · `/work-shifts` · `/shift-rotations` · `/off-days` · `/rules` · `/ess-settings` | `hrm/attendance/*/page.tsx` |
+| `/{orgSlug}/hrm/attendance/records` · `/timesheets` · `/work-shifts` · `/rosters` · `/rosters/[id]` · `/off-days` · `/rules` · `/ess-settings` | `hrm/attendance/*/page.tsx` |
 
 Approve/reject flows use shared approval actions + status badges.
 

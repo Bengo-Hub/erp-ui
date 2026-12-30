@@ -20,8 +20,7 @@ function hoursWorked(seconds: number): string {
 }
 
 function Keypad({ onDigit, onDelete, disabled }: { onDigit: (d: string) => void; onDelete: () => void; disabled: boolean }) {
-    const key =
-        'flex h-16 items-center justify-center rounded-2xl border border-border bg-background text-2xl font-semibold tabular-nums text-foreground active:bg-primary active:text-primary-foreground disabled:opacity-40 sm:h-[4.5rem]';
+    const key = 'flex h-16 items-center justify-center rounded-2xl border border-border bg-background text-2xl font-semibold tabular-nums text-foreground active:bg-primary active:text-primary-foreground disabled:opacity-40 sm:h-[4.5rem]';
     return (
         <div className="grid w-full max-w-xs grid-cols-3 gap-3">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
@@ -145,21 +144,10 @@ export function ClockPanel({
                     <div>
                         <p className="text-2xl font-bold text-foreground sm:text-3xl">{person.name}</p>
                         {!result && !done && (
-                            <p className="mt-1 text-base text-muted-foreground">
-                                {action === 'in'
-                                    ? person.shift_start
-                                        ? `Planned ${person.shift_start} to ${person.shift_end}`
-                                        : 'Clocking in'
-                                    : `Clocked in at ${formatTime(person.in)}`}
-                            </p>
+                            <p className="mt-1 text-base text-muted-foreground">{action === 'in' ? (person.shift_start ? `Planned ${person.shift_start} to ${person.shift_end}` : 'Clocking in') : `Clocked in at ${formatTime(person.in)}`}</p>
                         )}
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        disabled={busy}
-                        className="flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-border px-4 text-base font-medium text-foreground disabled:opacity-40"
-                    >
+                    <button type="button" onClick={onClose} disabled={busy} className="flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-border px-4 text-base font-medium text-foreground disabled:opacity-40">
                         <X className="size-5" /> {result || done ? 'Close' : 'Not me'}
                     </button>
                 </div>

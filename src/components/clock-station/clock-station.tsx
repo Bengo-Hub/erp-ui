@@ -135,12 +135,7 @@ export function ClockStation() {
 
     if (token === undefined) return null;
     if (!token) {
-        return (
-            <Message
-                title="This device is not a clock-in station yet"
-                text="Sign in to the ERP on this device as a manager, open HR, Attendance, Clock-in stations, and choose Use this device. Or open the station's link here."
-            />
-        );
+        return <Message title="This device is not a clock-in station yet" text="Sign in to the ERP on this device as a manager, open HR, Attendance, Clock-in stations, and choose Use this device. Or open the station's link here." />;
     }
     if (refused) {
         return (
