@@ -105,8 +105,9 @@ export function claimBody(form: ClaimForm, isNew: boolean): Partial<Claim> {
         ...(isNew && { employee_id: form.employee_id, claim_type: form.claim_type, amount: '0' }),
         category: form.category.trim() || form.claim_type,
         date: form.date,
-        project_id: form.project_id || undefined,
-        cost_center_id: form.cost_center_id || undefined,
+        // Sent when empty as well, which is how a project or cost centre is taken off a claim.
+        project_id: form.project_id,
+        cost_center_id: form.cost_center_id,
         taxable: form.taxable,
         description: form.description.trim(),
         ...(total > 0 && { amount: total.toFixed(2), days: Number(form.days), daily_rate: form.rate })

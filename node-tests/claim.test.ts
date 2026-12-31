@@ -16,7 +16,7 @@ test('the form starts from the saved claim', () => {
     const form = claimFormOf({ id: '1', employee_id: 'e1', claim_type: 'mileage', category: 'mileage', amount: '1500.00', date: '2026-12-03', taxable: true, description: '<p>Site visit</p>' }, TODAY);
     assert.deepEqual(form, { employee_id: 'e1', claim_type: 'mileage', category: '', date: '2026-12-03', project_id: '', cost_center_id: '', taxable: true, description: 'Site visit', days: '', rate: '' });
     // The lines of a saved claim make its amount, and the employee and type stay.
-    assert.deepEqual(claimBody(form, false), { category: 'mileage', date: '2026-12-03', project_id: undefined, cost_center_id: undefined, taxable: true, description: 'Site visit' });
+    assert.deepEqual(claimBody(form, false), { category: 'mileage', date: '2026-12-03', project_id: '', cost_center_id: '', taxable: true, description: 'Site visit' });
     assert.equal(claimTotal(form, '1500.00'), 1500);
 });
 
