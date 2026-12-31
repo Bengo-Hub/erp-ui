@@ -8,22 +8,13 @@ import { Plus, Trash2 } from 'lucide-react';
 import { PermissionGate } from '@/components/auth/permission-gate';
 import { Button, Card, CardContent, CardHeader } from '@/components/ui/base';
 import { Field, Input, Select } from '@/components/ui/form';
-import { LoadingState } from '@/components/ui/states';
+import { ErrorState, LoadingState } from '@/components/ui/states';
 import { PageHeader } from '@/components/ui/page-header';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useCustomiseFormula, useFormula, useSaveFormulaDetail } from '@/hooks/use-payroll-settings';
 import { type Formula, type FormulaItem } from '@/lib/api/payroll-settings';
 
-// Each "kind" maps to the (type, category) pair the payroll engine resolves (config_builder).
-const KINDS = [
-    { value: 'income:primary', label: 'PAYE — Primary employee' },
-    { value: 'income:secondary', label: 'PAYE — Secondary employee' },
-    { value: 'deduction:social_security_fund', label: 'N.S.S.F.' },
-    { value: 'deduction:shif', label: 'S.H.I.F.' },
-    { value: 'deduction:nhif', label: 'N.H.I.F. (legacy)' },
-    { value: 'deduction:housing_levy', label: 'Affordable Housing Levy' },
-    { value: 'deduction:nita', label: 'N.I.T.A.' }
-];
+import { FORMULA_KINDS } from '../_kinds';
 
 type BandRow = {
     amount_from?: string;
@@ -55,10 +46,11 @@ export default function FormulaEditorPage() {
     const id = params.id;
     const isNew = id === 'new';
 
-    const { data, isLoading } = useFormula(isNew ? null : id);
+    const { data, isLoading, error, refetch } = useFormula(isNew ? null : id);
     const save = useSaveFormulaDetail();
     const customise = useCustomiseFormula();
-    const { isPlatformOwner } = useAppPermissions();
+    const { isPlatformOwner, hasPermission } = useAppPermissions();
+    const canManage = hasPermission('hrm.payroll.manage');
     // Platform formulas are inherited: read-only here until the platform owner says the change is meant
     // for every company. For one company, its own copy is changed instead.
     const isPlatformRow = !isNew && (data as Formula | undefined)?.source === 'platform';
@@ -87,7 +79,8 @@ export default function FormulaEditorPage() {
                 minimum_contribution: f.minimum_contribution ?? '',
                 items: (f.items as FormulaItem[] | undefined)?.map((it) => ({
                     amount_from: it.amount_from ?? '',
-                    amount_to: it.amount_to ?? '',
+                    // The API sends 0 for a band without a limit.
+                    amount_to: Number(it.amount_to) ? it.amount_to : '',
                     deduct_amount: it.deduct_amount ?? '',
                     deduct_percentage: it.deduct_percentage ?? ''
                 })) ?? [EMPTY_BAND]
@@ -129,6 +122,8 @@ export default function FormulaEditorPage() {
     };
 
     if (!isNew && isLoading) return <LoadingState />;
+    // Without the saved bands the form would be empty, and saving it would replace them.
+    if (!isNew && !data) return <ErrorState error={error} onRetry={refetch} />;
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 p-4 sm:p-6">
@@ -144,7 +139,7 @@ export default function FormulaEditorPage() {
                 </Card>
             )}
 
-            <fieldset disabled={readOnly} className="contents">
+            <fieldset disabled={readOnly || !canManage} className="min-w-0 space-y-4">
                 <Card>
                     <CardHeader>
                         <h3 className="text-sm font-bold text-foreground">Details</h3>
@@ -152,7 +147,7 @@ export default function FormulaEditorPage() {
                     <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <Field label="Statutory Type" required>
                             <Select {...register('kind')} disabled={!isNew}>
-                                {KINDS.map((k) => (
+                                {FORMULA_KINDS.map((k) => (
                                     <option key={k.value} value={k.value}>
                                         {k.label}
                                     </option>
@@ -160,7 +155,7 @@ export default function FormulaEditorPage() {
                             </Select>
                         </Field>
                         <Field label="Title" required className="sm:col-span-2">
-                            <Input {...register('title')} placeholder="e.g. P.A.Y.E. (Finance Act 2023)" />
+                            <Input required {...register('title')} placeholder="e.g. P.A.Y.E. (Finance Act 2023)" />
                         </Field>
                         <Field label="Effective From">
                             <Input type="date" {...register('effective_from')} />
@@ -196,7 +191,7 @@ export default function FormulaEditorPage() {
                     <CardHeader className="flex flex-row items-center justify-between">
                         <div>
                             <h3 className="text-sm font-bold text-foreground">Bands / Tiers</h3>
-                            <p className="text-xs text-muted-foreground">Use amount-to 0 for an open-ended top band. Percentage is e.g. 30 for 30%.</p>
+                            <p className="text-xs text-muted-foreground">Leave &quot;To&quot; empty in the top band, which has no limit. Write 30 for 30%.</p>
                         </div>
                         <Button type="button" size="sm" variant="outline" onClick={() => append(EMPTY_BAND)}>
                             <Plus className="mr-1 size-4" /> Add band
@@ -213,7 +208,7 @@ export default function FormulaEditorPage() {
                         {fields.map((field, i) => (
                             <div key={field.id} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
                                 <Input type="number" step="0.01" placeholder="0" {...register(`items.${i}.amount_from`)} />
-                                <Input type="number" step="0.01" placeholder="0 = ∞" {...register(`items.${i}.amount_to`)} />
+                                <Input type="number" step="0.01" placeholder="No limit" {...register(`items.${i}.amount_to`)} />
                                 <Input type="number" step="0.01" placeholder="0" {...register(`items.${i}.deduct_amount`)} />
                                 <Input type="number" step="0.01" placeholder="0" {...register(`items.${i}.deduct_percentage`)} />
                                 <Button type="button" size="sm" variant="ghost" onClick={() => remove(i)} disabled={fields.length === 1} aria-label="Remove band">
@@ -250,7 +245,7 @@ export default function FormulaEditorPage() {
                     </Button>
                 )}
                 {readOnly && (
-                    <PermissionGate permission={['hrm.payroll.manage', 'change_payrollcomponents']}>
+                    <PermissionGate permission="hrm.payroll.manage">
                         <Button
                             type="button"
                             disabled={customise.isPending}
@@ -265,7 +260,7 @@ export default function FormulaEditorPage() {
                     </PermissionGate>
                 )}
                 {!readOnly && (
-                    <PermissionGate permission={['hrm.payroll.manage', 'change_payrollcomponents']} fallback={<p className="text-sm text-muted-foreground">You can&apos;t edit formulas.</p>}>
+                    <PermissionGate permission="hrm.payroll.manage" fallback={<p className="text-sm text-muted-foreground">You can&apos;t edit formulas.</p>}>
                         <Button type="submit" disabled={save.isPending}>
                             {save.isPending ? 'Saving…' : isPlatformRow ? 'Save for all companies' : 'Save Formula'}
                         </Button>

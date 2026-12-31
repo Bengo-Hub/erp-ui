@@ -23,8 +23,9 @@ export default function FinalPaySettingsPage() {
     const canEdit = hasPermission('hrm.payroll.manage');
     return (
         <div className="space-y-4 p-4 sm:p-6">
-            <PageHeader title="Payroll Settings" subtitle="What people are paid for a part month and when they leave" />
+            <PageHeader title="Payroll Settings" subtitle="How attendance changes the pay, and what people are paid for a part month and when they leave" />
             <Tabs tabs={tabs} active={active} onChange={onChange} />
+            {/* Place for <AttendancePayCard scope="tenant" canEdit={canEdit} /> */}
             <PartMonthCard canEdit={canEdit} />
             <FinalPayRatesCard scope="tenant" canEdit={canEdit} />
         </div>

@@ -5,12 +5,12 @@ import { useParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 
-import { PermissionGate } from '@/components/auth/permission-gate';
 import { Badge, Button, Card, CardContent, CardHeader } from '@/components/ui/base';
 import { Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
-import { LoadingState } from '@/components/ui/states';
+import { ErrorState, LoadingState } from '@/components/ui/states';
 import { Tabs } from '@/components/ui/tabs';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { generalHrSingleton, useGeneralHrSettings, useSaveGeneralHrSettings } from '@/hooks/use-payroll-settings';
 import { type GeneralHrSettings } from '@/lib/api/payroll-settings';
 
@@ -30,8 +30,9 @@ const TOGGLES: { key: keyof GeneralHrSettings; label: string; hint: string }[] =
 export default function StatutorySettingsPage() {
     const { orgSlug } = useParams<{ orgSlug: string }>();
     const { tabs, active, onChange } = usePayrollSettingsTabs('statutory');
-    const { data, isLoading } = useGeneralHrSettings();
+    const { data, isLoading, error, refetch } = useGeneralHrSettings();
     const save = useSaveGeneralHrSettings();
+    const canEdit = useAppPermissions().hasPermission('hrm.payroll.manage');
     const current = generalHrSingleton(data);
 
     const { handleSubmit, reset, watch, setValue } = useForm<FormValues>({
@@ -51,18 +52,21 @@ export default function StatutorySettingsPage() {
 
     return (
         <div className="space-y-4 p-4 sm:p-6">
-            <PageHeader title="Payroll Settings" subtitle="Tax & statutory configuration (ERP-owned, tenant-configurable)" />
+            <PageHeader title="Payroll Settings" subtitle="Which taxes and levies payroll takes off" />
             <Tabs tabs={tabs} active={active} onChange={onChange} />
 
             {isLoading ? (
                 <LoadingState />
+            ) : !data ? (
+                // Without the saved settings every deduction would show as on, and saving would switch it on.
+                <ErrorState error={error} onRetry={refetch} />
             ) : (
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                     <Card>
                         <CardHeader>
                             <h3 className="text-sm font-bold text-foreground">Statutory Deductions</h3>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                Disabled deductions are skipped entirely when payroll is processed. All registered Kenyan employers must remit these — only turn one off if it genuinely doesn&apos;t apply to your business.
+                                Disabled deductions are skipped entirely when payroll is processed. All registered Kenyan employers must remit these, so only turn one off when it does not apply to your business.
                             </p>
                         </CardHeader>
                         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -75,7 +79,7 @@ export default function StatutorySettingsPage() {
                                             <p className="text-xs text-muted-foreground">{t.hint}</p>
                                             {checked ? <Badge variant="outline">Platform default: on</Badge> : <Badge variant="warning">Turned off for your organisation</Badge>}
                                         </div>
-                                        <Switch checked={!!checked} onChange={(c) => setValue(t.key as string, c, { shouldDirty: true })} id={t.key as string} />
+                                        <Switch checked={!!checked} disabled={!canEdit} onChange={(c) => setValue(t.key as string, c, { shouldDirty: true })} id={t.key as string} />
                                     </div>
                                 );
                             })}
@@ -95,13 +99,15 @@ export default function StatutorySettingsPage() {
                         </CardContent>
                     </Card>
 
-                    <PermissionGate permission={['change_defaultpayrollsettings', 'add_defaultpayrollsettings']} fallback={<p className="text-sm text-muted-foreground">You don&apos;t have permission to change statutory settings.</p>}>
+                    {canEdit ? (
                         <div className="flex justify-end">
                             <Button type="submit" disabled={save.isPending}>
                                 {save.isPending ? 'Saving…' : 'Save Settings'}
                             </Button>
                         </div>
-                    </PermissionGate>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">You don&apos;t have permission to change statutory settings.</p>
+                    )}
                 </form>
             )}
         </div>

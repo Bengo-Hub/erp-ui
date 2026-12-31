@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 
-import { PermissionGate } from "@/components/auth/permission-gate";
 import { Button, Card, CardContent, CardHeader } from "@/components/ui/base";
 import { Input, Switch } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
-import { LoadingState } from "@/components/ui/states";
+import { ErrorState, LoadingState } from "@/components/ui/states";
 import { Tabs } from "@/components/ui/tabs";
+import { useAppPermissions } from "@/hooks/use-app-permissions";
 import { useJobGroups } from "@/hooks/use-hrm-settings";
+import { useMoney } from "@/hooks/use-money";
 import { usePerDiemPolicy, useSavePerDiemPolicy } from "@/hooks/use-payroll-settings";
 import { normalizeList } from "@/lib/api/drf";
 import { type JobGroup } from "@/lib/api/hrm-settings";
@@ -40,10 +41,13 @@ const toForm = (p?: PerDiemPolicy): Form => ({
 
 export default function PerDiemSettingsPage() {
   const { tabs, active, onChange } = usePayrollSettingsTabs("per-diem");
-  const { data, isLoading } = usePerDiemPolicy();
+  const { data, isLoading, error, refetch } = usePerDiemPolicy();
   const save = useSavePerDiemPolicy();
-  const groups = normalizeList<JobGroup>(useJobGroups().data).results;
-  const [form, setForm] = useState<Form>(toForm());
+  const canEdit = useAppPermissions().hasPermission("hrm.payroll.manage");
+  const { currency } = useMoney();
+  const jobGroups = useJobGroups({ limit: 200 });
+  const groups = normalizeList<JobGroup>(jobGroups.data).results;
+  const [form, setForm] = useState<Form>(() => toForm(data));
 
   // Re-seed the form when a fresh policy loads (during render, not in an effect).
   const [seededFrom, setSeededFrom] = useState(data);
@@ -80,6 +84,9 @@ export default function PerDiemSettingsPage() {
 
       {isLoading ? (
         <LoadingState />
+      ) : !data ? (
+        // Without the saved policy the form would be empty, and saving it would replace the policy.
+        <ErrorState error={error} onRetry={refetch} />
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <Card>
@@ -98,17 +105,18 @@ export default function PerDiemSettingsPage() {
                     {form.enabled ? "Trips raise per diem claims." : "Off: no per diem claims are raised."}
                   </p>
                 </div>
-                <Switch checked={form.enabled} onChange={(v) => set("enabled", v)} id="per-diem-enabled" />
+                <Switch checked={form.enabled} disabled={!canEdit} onChange={(v) => set("enabled", v)} id="per-diem-enabled" />
               </div>
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block text-sm font-medium">
-                  Default daily rate (KES)
+                  Default daily rate ({currency})
                   <Input
                     className="mt-1"
                     type="number"
                     min={0}
                     step="0.01"
+                    disabled={!canEdit}
                     value={form.daily_rate}
                     onChange={(e) => set("daily_rate", e.target.value)}
                     placeholder="e.g. 1500"
@@ -117,7 +125,7 @@ export default function PerDiemSettingsPage() {
                 </label>
                 <label className="block text-sm font-medium">
                   Minimum trip distance (km)
-                  <Input className="mt-1" type="number" min={0} value={form.min_distance_km} onChange={(e) => set("min_distance_km", e.target.value)} />
+                  <Input className="mt-1" type="number" min={0} step="any" disabled={!canEdit} value={form.min_distance_km} onChange={(e) => set("min_distance_km", e.target.value)} />
                   <span className="mt-1 block text-xs font-normal text-muted-foreground">Shorter trips earn no per diem.</span>
                 </label>
                 <label className="block text-sm font-medium">
@@ -126,6 +134,7 @@ export default function PerDiemSettingsPage() {
                     className="mt-1"
                     type="number"
                     min={0}
+                    disabled={!canEdit}
                     value={form.max_days}
                     onChange={(e) => set("max_days", e.target.value)}
                     placeholder="No limit"
@@ -140,7 +149,7 @@ export default function PerDiemSettingsPage() {
                     {form.auto_approve ? "Claims from trips are approved as they arrive." : "HR approves each claim (recommended)."}
                   </p>
                 </div>
-                <Switch checked={form.auto_approve} onChange={(v) => set("auto_approve", v)} id="per-diem-auto-approve" />
+                <Switch checked={form.auto_approve} disabled={!canEdit} onChange={(v) => set("auto_approve", v)} id="per-diem-auto-approve" />
               </div>
               {invalid && <p className="text-sm text-destructive">Set a default daily rate or a job group rate before turning per diem on.</p>}
             </CardContent>
@@ -152,7 +161,11 @@ export default function PerDiemSettingsPage() {
               <p className="mt-1 text-xs text-muted-foreground">Optional. Leave a group empty to use the default rate.</p>
             </CardHeader>
             <CardContent>
-              {groups.length === 0 ? (
+              {jobGroups.error ? (
+                <ErrorState error={jobGroups.error} onRetry={jobGroups.refetch} />
+              ) : jobGroups.isLoading ? (
+                <LoadingState />
+              ) : groups.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No job groups yet. Add them under HR settings to set per group rates.</p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -160,15 +173,16 @@ export default function PerDiemSettingsPage() {
                     const id = String(g.id);
                     return (
                       <label key={id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
-                        <span className="min-w-0 truncate font-medium">
+                        <span className="min-w-0 break-words font-medium">
                           {g.name}
                           {g.grade ? <span className="ml-1 text-xs font-normal text-muted-foreground">({g.grade})</span> : null}
                         </span>
                         <Input
-                          className="w-32"
+                          className="w-32 shrink-0"
                           type="number"
                           min={0}
                           step="0.01"
+                          disabled={!canEdit}
                           value={form.rates[id] ?? ""}
                           onChange={(e) => setForm((f) => ({ ...f, rates: { ...f.rates, [id]: e.target.value } }))}
                           placeholder="Default"
@@ -181,16 +195,15 @@ export default function PerDiemSettingsPage() {
             </CardContent>
           </Card>
 
-          <PermissionGate
-            permission={["change_defaultpayrollsettings", "add_defaultpayrollsettings"]}
-            fallback={<p className="text-sm text-muted-foreground">You don&apos;t have permission to change payroll settings.</p>}
-          >
+          {canEdit ? (
             <div className="flex justify-end">
               <Button type="submit" disabled={save.isPending || invalid}>
                 {save.isPending ? "Saving..." : "Save per diem policy"}
               </Button>
             </div>
-          </PermissionGate>
+          ) : (
+            <p className="text-sm text-muted-foreground">You don&apos;t have permission to change payroll settings.</p>
+          )}
         </form>
       )}
     </div>

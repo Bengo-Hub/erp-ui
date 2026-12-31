@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Copy, Eye, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
 import { Badge, Button, Card } from '@/components/ui/base';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
@@ -18,19 +20,9 @@ import { formatDate, formatMoney } from '@/lib/utils';
 
 import { SourceBadge } from '../_source-badge';
 import { usePayrollSettingsTabs } from '../_tabs';
+import { formulaKind } from './_kinds';
 
-const MANAGE = ['hrm.payroll.manage', 'change_payrollcomponents'];
-
-/** Human name of a formula's (type, category), the key the payroll engine resolves. */
-const KIND_LABEL: Record<string, string> = {
-    'income:primary': 'PAYE (primary employee)',
-    'income:secondary': 'PAYE (secondary employee)',
-    'deduction:social_security_fund': 'NSSF',
-    'deduction:shif': 'SHIF',
-    'deduction:nhif': 'NHIF (legacy)',
-    'deduction:housing_levy': 'Housing Levy',
-    'deduction:nita': 'NITA'
-};
+const MANAGE = 'hrm.payroll.manage';
 
 const num = (v: unknown) => (v == null || v === '' ? 0 : Number(v) || 0);
 
@@ -39,8 +31,7 @@ function ReliefsCard() {
     const { data, isLoading, error, refetch } = useReliefs();
     const update = useUpdateRelief();
     const revert = useRevertRelief();
-    const { hasAnyPermission } = useAppPermissions();
-    const canManage = hasAnyPermission(MANAGE);
+    const canManage = useAppPermissions().hasPermission(MANAGE);
     const rows = (data?.results ?? []) as Relief[];
 
     const columns: Column<Relief>[] = [
@@ -102,6 +93,8 @@ export default function FormulasPage() {
     const customise = useCustomiseFormula();
     const revert = useRevertFormula();
     const del = useDeleteFormula();
+    const [deleting, setDeleting] = useState<Formula | null>(null);
+    const [restoring, setRestoring] = useState<Formula | null>(null);
     const rows = normalizeList<Formula>(data).results;
 
     const editHref = (id: string | number) => `/${params.orgSlug}/settings/payroll/formulas/${id}`;
@@ -112,7 +105,7 @@ export default function FormulasPage() {
             cell: (f) => (
                 <div>
                     <span className="font-medium">{f.name}</span>
-                    <p className="text-xs text-muted-foreground">{KIND_LABEL[`${f.type}:${f.category}`] ?? `${f.type} / ${f.category}`}</p>
+                    <p className="text-xs text-muted-foreground">{formulaKind(f.type, f.category)}</p>
                 </div>
             )
         },
@@ -142,14 +135,14 @@ export default function FormulasPage() {
                         )}
                         {!platformRow && f.overrides_id && (
                             <PermissionGate permission={MANAGE}>
-                                <IconButton label="Restore platform default" disabled={revert.isPending} onClick={() => revert.mutate(f.id)}>
+                                <IconButton label="Restore platform default" onClick={() => setRestoring(f)}>
                                     <RotateCcw className="size-4" />
                                 </IconButton>
                             </PermissionGate>
                         )}
                         {!platformRow && !f.overrides_id && (
                             <PermissionGate permission={MANAGE}>
-                                <IconButton label="Delete formula" disabled={del.isPending} onClick={() => del.mutate(f.id)}>
+                                <IconButton label="Delete formula" onClick={() => setDeleting(f)}>
                                     <Trash2 className="size-4 text-destructive" />
                                 </IconButton>
                             </PermissionGate>
@@ -173,7 +166,7 @@ export default function FormulasPage() {
                             Statutory rates are set once for every organisation. Customise a formula only when your organisation needs different rates; restoring brings back the platform version and its future updates.
                         </p>
                     </div>
-                    <PermissionGate permission={['hrm.payroll.manage', 'add_payrollcomponents']}>
+                    <PermissionGate permission={MANAGE}>
                         <Button size="sm" onClick={() => router.push(editHref('new'))}>
                             <SlidersHorizontal className="mr-1.5 size-4" /> New formula
                         </Button>
@@ -181,6 +174,25 @@ export default function FormulasPage() {
                 </div>
                 <DataTable columns={columns} rows={rows} rowKey={(f) => String(f.id)} isLoading={isLoading} error={error} onRetry={refetch} emptyTitle="No formulas yet" />
             </Card>
+            <ConfirmDialog
+                open={!!restoring}
+                title="Go back to the platform formula?"
+                description={restoring && `Your own rates for ${restoring.name} are removed, and the next payroll uses the platform rates.`}
+                confirmLabel="Restore"
+                loading={revert.isPending}
+                onCancel={() => setRestoring(null)}
+                onConfirm={() => restoring && revert.mutate(restoring.id, { onSettled: () => setRestoring(null) })}
+            />
+            <ConfirmDialog
+                open={!!deleting}
+                title="Delete this formula?"
+                description={deleting && `${deleting.name} and its bands are removed. This cannot be undone.`}
+                confirmLabel="Delete"
+                destructive
+                loading={del.isPending}
+                onCancel={() => setDeleting(null)}
+                onConfirm={() => deleting && del.mutate(deleting.id, { onSettled: () => setDeleting(null) })}
+            />
         </div>
     );
 }
