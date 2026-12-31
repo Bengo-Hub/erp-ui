@@ -3,12 +3,12 @@
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 
-import { PermissionGate } from "@/components/auth/permission-gate";
 import { StatusBadge } from "@/components/hrm/status-badge";
 import { Button } from "@/components/ui/base";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { type Column } from "@/components/ui/data-table";
 import { FilteredTable } from "@/components/ui/filtered-table";
+import { useAppPermissions } from "@/hooks/use-app-permissions";
 import { useFilters } from "@/hooks/use-filters";
 import { useMoney } from "@/hooks/use-money";
 import { PEOPLE, usePeopleFields } from "@/hooks/use-people-fields";
@@ -21,6 +21,8 @@ import { REQUEST_STATUSES } from "@/lib/hrm";
 import { type PrintColumn } from "@/lib/print-sheet";
 
 const STATUSES = REQUEST_STATUSES.filter((s) => s.value !== "cancelled");
+const STATUS_LABELS = Object.fromEntries(STATUSES.map((s) => [s.value, s.label]));
+const paidUnits = (r: PieceOutput) => Math.max(0, r.quantity - r.rejected_quantity);
 
 const PRINT_COLUMNS: PrintColumn<PieceOutput>[] = [
   { header: "Name", text: (r) => r.employee_name, width: 1.6 },
@@ -28,14 +30,15 @@ const PRINT_COLUMNS: PrintColumn<PieceOutput>[] = [
   { header: "Operation", text: (r) => r.piece_rate_name, width: 1.4 },
   { header: "Made", text: (r) => r.quantity, number: true },
   { header: "Rejected", text: (r) => r.rejected_quantity, number: true },
-  { header: "Paid units", text: (r) => Math.max(0, r.quantity - r.rejected_quantity), number: true },
+  { header: "Paid units", text: paidUnits, number: true },
   { header: "Amount", text: (r) => r.amount, number: true },
-  { header: "Status", text: (r) => r.status },
+  { header: "Status", text: (r) => STATUS_LABELS[r.status] ?? r.status },
 ];
 
 /** Output lines with bulk approve or reject. Approved lines are paid in the next payroll run. */
 export function ReviewTable() {
   const { format } = useMoney();
+  const canReview = useAppPermissions().hasPermission("hrm.payroll.manage");
   const filters = useFilters({ ...PEOPLE, status: "pending", from: daysAgo(13), to: isoDay() });
   const fields: FilterField[] = [...usePeopleFields(), { kind: "period", label: "Period" }, { kind: "choice", key: "status", label: "Status", options: STATUSES }];
   const query = usePieceOutputs(filters.list);
@@ -49,40 +52,48 @@ export function ReviewTable() {
   const toggle = (id: string) => setTicked(selected.has(id) ? [...selected].filter((s) => s !== id) : [...selected, id]);
 
   const columns: Column<PieceOutput>[] = [
+    ...(canReview
+      ? [
+          {
+            header: (
+              <input
+                type="checkbox"
+                aria-label="Select all waiting lines on this page"
+                className="size-4"
+                checked={allPicked}
+                disabled={!pendingIds.length}
+                onChange={() => setTicked(allPicked ? [] : pendingIds)}
+              />
+            ),
+            cell: (r: PieceOutput) =>
+              r.status === "pending" && (
+                <input type="checkbox" aria-label={`Select ${r.employee_name ?? "line"}`} className="size-4" checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
+              ),
+          },
+        ]
+      : []),
+    { header: "Employee", cell: (r) => <span className="font-medium">{r.employee_name || "Not on the staff list"}</span> },
+    { header: "Date", cell: (r) => <span className="whitespace-nowrap">{formatDate(r.date)}</span> },
     {
-      header: (
-        <input
-          type="checkbox"
-          aria-label="Select all waiting lines on this page"
-          className="size-4"
-          checked={allPicked}
-          disabled={!pendingIds.length}
-          onChange={() => setTicked(allPicked ? [] : pendingIds)}
-        />
+      header: "Operation",
+      cell: (r) => (
+        <>
+          {r.piece_rate_name || "Rate deleted"}
+          {r.note && <span className="block text-xs text-muted-foreground">{r.note}</span>}
+        </>
       ),
-      cell: (r) =>
-        r.status === "pending" ? (
-          <input type="checkbox" aria-label={`Select ${r.employee_name ?? "line"}`} className="size-4" checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
-        ) : null,
     },
-    { header: "Employee", cell: (r) => <span className="font-medium">{r.employee_name ?? "—"}</span> },
-    { header: "Date", cell: (r) => formatDate(r.date) },
-    { header: "Operation", cell: (r) => r.piece_rate_name ?? "—" },
-    { header: "Made", className: "text-right tabular-nums", headerClassName: "text-right", cell: (r) => formatNumber(r.quantity, 0) },
-    { header: "QC rejected", className: "text-right tabular-nums", headerClassName: "text-right", cell: (r) => formatNumber(r.rejected_quantity, 0) },
-    {
-      header: "Paid units",
-      className: "text-right tabular-nums",
-      headerClassName: "text-right",
-      cell: (r) => formatNumber(Math.max(0, r.quantity - r.rejected_quantity), 0),
-    },
+    // Units can be part of a whole, such as 2.5 kg.
+    { header: "Made", className: "text-right tabular-nums", headerClassName: "text-right", cell: (r) => formatNumber(r.quantity) },
+    { header: "QC rejected", className: "text-right tabular-nums", headerClassName: "text-right", cell: (r) => formatNumber(r.rejected_quantity) },
+    { header: "Paid units", className: "text-right tabular-nums", headerClassName: "text-right", cell: (r) => formatNumber(paidUnits(r)) },
     {
       header: "Amount",
       className: "text-right tabular-nums",
       headerClassName: "text-right",
-      cell: (r) => (r.amount != null ? format(r.amount, 2, r.currency) : "—"),
+      cell: (r) => (r.amount != null ? format(r.amount, 2, r.currency) : ""),
     },
-    { header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
+    { header: "Status", cell: (r) => <StatusBadge status={r.status} labels={STATUS_LABELS} /> },
   ];
 
   const count = selected.size;
@@ -96,14 +107,16 @@ export function ReviewTable() {
         query={query}
         print={{ title: "Piece output", columns: PRINT_COLUMNS, load: pieceOutputsApi.list }}
         actions={
-          <PermissionGate permission="hrm.payroll.manage">
-            <Button variant="outline" size="sm" disabled={!count} onClick={() => setAction("reject")}>
-              <X className="mr-1.5 size-4" /> Reject {count || ""}
-            </Button>
-            <Button size="sm" disabled={!count} onClick={() => setAction("approve")}>
-              <Check className="mr-1.5 size-4" /> Approve {count || ""}
-            </Button>
-          </PermissionGate>
+          canReview && (
+            <>
+              <Button variant="outline" size="sm" disabled={!count} onClick={() => setAction("reject")}>
+                <X className="mr-1.5 size-4" /> Reject {count || ""}
+              </Button>
+              <Button size="sm" disabled={!count} onClick={() => setAction("approve")}>
+                <Check className="mr-1.5 size-4" /> Approve {count || ""}
+              </Button>
+            </>
+          )
         }
         columns={columns}
         rowKey={(r) => r.id}

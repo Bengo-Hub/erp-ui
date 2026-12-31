@@ -52,19 +52,20 @@ export function usePieceOutputs(filters: ListParams) {
   });
 }
 
-/** Saves several entry rows one after another and reports how many went through. */
+/** Saves several entry rows. `failed` holds the places of the rows that were refused, so only those are sent again. */
 export function useSavePieceOutputs() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (rows: PieceOutputInput[]) => {
       const results = await Promise.allSettled(rows.map((r) => pieceOutputsApi.create(r)));
-      const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
-      return { saved: rows.length - failed.length, failed: failed.length, firstError: failed[0]?.reason as unknown };
+      const failed = results.flatMap((r, i) => (r.status === "rejected" ? [i] : []));
+      const firstError: unknown = results.find((r) => r.status === "rejected")?.reason;
+      return { saved: rows.length - failed.length, failed, firstError };
     },
     onSuccess: ({ saved, failed, firstError }) => {
       qc.invalidateQueries({ queryKey: OUTPUTS });
       if (saved) toast.success(`${saved} output ${saved === 1 ? "line" : "lines"} saved`);
-      if (failed) toast.error(`${failed} not saved: ${extractApiError(firstError, "check the rows and try again")}`);
+      if (failed.length) toast.error(`${failed.length} not saved: ${extractApiError(firstError, "check the rows and try again")}`);
     },
   });
 }
@@ -73,9 +74,9 @@ export function useReviewPieceOutputs() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ ids, action }: { ids: string[]; action: "approve" | "reject" }) => pieceOutputsApi.review(ids, action),
-    onSuccess: (_r, v) => {
+    onSuccess: ({ updated }, v) => {
       qc.invalidateQueries({ queryKey: OUTPUTS });
-      toast.success(`${v.ids.length} ${v.ids.length === 1 ? "line" : "lines"} ${v.action === "approve" ? "approved" : "rejected"}`);
+      toast.success(`${updated} ${updated === 1 ? "line" : "lines"} ${v.action === "approve" ? "approved" : "rejected"}`);
     },
     onError: (e) => toast.error(extractApiError(e, "Could not record the review")),
   });

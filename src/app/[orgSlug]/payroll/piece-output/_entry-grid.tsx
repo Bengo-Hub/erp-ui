@@ -58,9 +58,8 @@ export function EntryGrid() {
       note: l.note.trim() || undefined,
     }));
     save.mutate(rows, {
-      onSuccess: ({ failed }) => {
-        if (!failed) setLines([blank(lines[lines.length - 1]?.piece_rate_id)]);
-      },
+      // Lines that were refused stay to be corrected. The saved ones go, so nothing is recorded twice.
+      onSuccess: ({ failed }) => setLines(failed.length ? failed.map((i) => filled[i]) : [blank(lines[lines.length - 1]?.piece_rate_id)]),
     });
   };
 
