@@ -17,7 +17,7 @@ Procurement, Manufacturing, Assets, Notifications, **Projects**, Billing) moved 
 service + UI. ERP-UI owns **only** the HR/Ops core:
 
 - **HRM** — employees (profile, bank, kin, salary tabs), contracts, org chart
-- **Payroll** — process wizard, payslips, advances, claims, losses/damages, formulas, statutory settings
+- **Payroll**: process wizard, payslips, advances, claims, losses/damages, staff purchases, casual employees, consultants, attendance deductions, piece output, labour cost, project allocations, formulas, statutory settings
 - **Leave & Attendance** — leave requests/approvals/balances/entitlement/types/logs; shift planner, records, timesheets, work-shifts, rosters (with rotations), off-days, rules, self-service settings
 - **Performance & Appraisals** — appraisals, cycles, goals, templates, questions, performance reviews
 - **Recruitment & Training** — jobs/candidates/applications; courses/enrollments/evaluations

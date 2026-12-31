@@ -113,8 +113,8 @@ Verbs via `ApiClient`: `GET list` (`?page,page_size,search,…`), `GET {id}/`, `
 |---|---|---|
 | Employees (+ status/salary/benefits/earnings/deductions/bank/kin) | `/hrm/employees`, `/hrm/employee-*`, `/hrm/salary-details`, … | `employees.ts` |
 | Contracts | `/hrm/contracts` | `contracts.ts` |
-| Payroll (process/payslips/advances/claims/losses-damages/audits) | `/hrm/payroll/*` | `payroll.ts` |
-| Payroll settings (components/earnings/deductions/benefits/loans/formulas/statutory/defaults) | `/hrm/payroll-settings/*`, `/hrm/payroll/components/*` | `payroll-settings.ts` |
+| Payroll (process/payslips/advances/claims/losses-damages/casual payments/consultant vouchers/attendance deductions/audits) | `/hrm/payroll/*` | `payroll.ts`, staff purchases in `payroll-staff-purchases.ts` |
+| Payroll settings (components/earnings/deductions/benefits/loans/formulas/statutory/defaults) | `/hrm/payroll-settings/*`, `/hrm/payroll/components/*` | `payroll-settings.ts`, inherited rules such as `/hrm/payroll-settings/attendance-pay` through `inherited.ts` |
 | HRM settings (departments/job-titles/job-groups, regions) | `/hrm/*-settings/*` | `hrm-settings.ts` |
 | Leave (requests/balances/entitlement/types/logs) | `/hrm/leave/*` | `leave.ts` |
 | Attendance (records/timesheets/shift-planner/work-shifts/rosters/shift-patterns/off-days/rules/ess) | `/hrm/attendance/*` | `attendance.ts` |

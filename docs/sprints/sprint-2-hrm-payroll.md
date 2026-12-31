@@ -63,3 +63,12 @@ Sprint 1 (auth, ApiClient, layout, RBAC, WS-capable client). Pick org-chart + ri
 - The Templates tab uses `useInheritedSetting`, so only the changed fields are saved and Reset goes back to the platform default. The example under the columns comes from the API, so it shows exactly what the file will hold.
 - Casual payments: the form is in `payroll/casual-labor/_casual-dialog.tsx` and its rules are in `lib/casual-payment.ts` with node tests.
 - Open: the page has not been used with a file on a bank's website yet, and there is no step to record payments as paid.
+
+**Payroll records (2026-12-31)**
+- Lists are built with `FilteredTable`, `useFilters` and `usePeopleFields`; the filters stand in the address. The rules of each form are plain functions in `src/lib` with node tests: `pay-records`, `staff-purchase`, `casual-payment`, `consultant-voucher`, `claim`, `project-allocation`, `pay-component`, `loan-type`.
+- Advances and losses: Waiting, Scheduled, Recovered and Declined. A record payroll already took money for cannot be deleted.
+- Casual Employees and Consultants: `components/payroll/people-on-payroll.tsx` lists the people by employment type with the amounts of the payroll run. `?tab=payments` and `?tab=vouchers` open the payments outside the run.
+- Claims: filters, print and a question before approving or deleting. An approved claim and its lines are locked, and it is paid with the next payslip.
+- Attendance deductions: `lib/attendance-pay.ts` holds the address and the shape of the rule `/hrm/payroll-settings/attendance-pay`. With pay by attendance only late arrivals wait on the page; with a fixed pay absent days wait there too.
+- Piece output: lines the API refuses stay in the form, and the recorded ones leave it, so saving again never records a line twice.
+- Payroll settings: earnings, deductions and benefits share `components/payroll/pay-component-dialog.tsx`, loan types have `loan-type-dialog.tsx`, and the names of the formula kinds are in `formulas/_kinds.ts`.

@@ -2,6 +2,20 @@
 
 **Last updated:** 2026-12-31. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
 
+## Done (payroll records, 2026-12-31)
+
+- Advances, losses and damages, staff purchases, casual payments, consultant vouchers, claims, attendance deductions, project allocations and labour cost use the same list as the employees page: filters that apply at once, pages from the server where the API has them, and printing to PDF, Excel and CSV.
+- Casual Employees and Consultants show the people of that employment type with their pay from the one payroll run. Payments outside the run are on a second tab, and a payment to somebody without a staff record can repeat every month.
+- One form for earnings, deductions and benefits, and one for the terms of a loan type. Both send only what was changed.
+- Attendance Deductions says whether absent days come off the pay by themselves, from the setting under Payroll Settings, Attendance & final pay.
+- A claim cannot change after it was approved. Settings pages show an error in place of an empty form when loading fails, so a save cannot wipe what was there.
+
+Open:
+
+- Project allocations and their filters are worked out in the browser, because the API returns the whole list without pages. Start and end dates are not in the API yet.
+- Employees cannot open the lines of their own claim: those two addresses need `hrm.payroll.view`.
+- None of these pages has been used in a browser against the new erp-api release yet.
+
 ## Done (bank payment files, 2026-12-31)
 
 - Payroll, Bank Payment Files: pick what to pay, the month and the bank, see the first lines, the totals and who is left out with a link to fix it, then download. The Templates tab changes the columns, headings and format for the own company, and `/platform/hr` changes the defaults every company inherits.
