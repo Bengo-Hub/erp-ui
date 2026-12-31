@@ -4,8 +4,8 @@ import type { BankFileColumn, BankFileLeftOut, BankFilePayer, BankFileSource, Ba
 
 export const BANK_FILE_SOURCES: { value: BankFileSource; label: string; page: string }[] = [
     { value: 'payroll', label: 'Salaries', page: '/payroll/process' },
-    { value: 'casual', label: 'Casual work', page: '/payroll/casual-labor' },
-    { value: 'vouchers', label: 'Consultants', page: '/payroll/consultants' },
+    { value: 'casual', label: 'Casual work', page: '/payroll/casual-labor?tab=payments' },
+    { value: 'vouchers', label: 'Consultants', page: '/payroll/consultants?tab=vouchers' },
     { value: 'advances', label: 'Advances', page: '/payroll/advances' }
 ];
 

@@ -66,12 +66,15 @@ export function allocationProblem(form: AllocationForm, rows: ProjectAllocation[
     return null;
 }
 
-/** The employee and the project of a saved allocation stay. The API takes the percentage as text. */
+/**
+ * The employee and the project of a saved allocation stay. The API takes the percentage as text. An
+ * empty cost centre clears it, and a percentage clears the fixed amount, which would win over it.
+ */
 export function allocationBody(form: AllocationForm, projectName: string, isNew: boolean): Partial<ProjectAllocation> {
     return {
         ...(isNew && { employee_id: form.employee_id, project_id: form.project_id }),
         project_name: projectName || undefined,
-        cost_center_id: form.cost_center_id || undefined,
-        ...(form.way === 'fixed' ? { fixed_amount: Number(form.amount) } : { allocation_percent: form.percent })
+        cost_center_id: form.cost_center_id,
+        ...(form.way === 'fixed' ? { fixed_amount: Number(form.amount) } : { allocation_percent: form.percent, fixed_amount: 0 })
     };
 }

@@ -41,5 +41,10 @@ test('shares of one employee stay within their pay', () => {
 
 test('a new allocation sends who and where', () => {
     const form = { ...allocationFormOf(), employee_id: 'e3', project_id: 'p1' };
-    assert.deepEqual(allocationBody(form, 'Clinic', true), { employee_id: 'e3', project_id: 'p1', project_name: 'Clinic', cost_center_id: undefined, allocation_percent: '100' });
+    assert.deepEqual(allocationBody(form, 'Clinic', true), { employee_id: 'e3', project_id: 'p1', project_name: 'Clinic', cost_center_id: '', allocation_percent: '100', fixed_amount: 0 });
+});
+
+test('a percentage takes the place of a fixed amount, and an emptied cost centre is cleared', () => {
+    const form = { ...allocationFormOf(saved[1]), way: 'percent' as const, percent: '30', cost_center_id: '' };
+    assert.deepEqual(allocationBody(form, 'Clinic', false), { project_name: 'Clinic', cost_center_id: '', allocation_percent: '30', fixed_amount: 0 });
 });

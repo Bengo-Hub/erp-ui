@@ -19,8 +19,8 @@ test('every reason that can be fixed leads to the place to fix it', () => {
     assert.equal(fix('no_account', 'e1'), '/acme/hrm/employees/e1?tab=bank');
     assert.equal(fix('no_phone', 'e1'), '/acme/hrm/employees/e1?tab=salary');
     assert.equal(fix('not_approved', 'e1'), '/acme/payroll/process?month=2026-12');
-    assert.equal(fix('not_approved', 'e1', 'casual'), '/acme/payroll/casual-labor');
-    assert.equal(fix('no_payee', undefined, 'casual'), '/acme/payroll/casual-labor');
+    assert.equal(fix('not_approved', 'e1', 'casual'), '/acme/payroll/casual-labor?tab=payments');
+    assert.equal(fix('no_payee', undefined, 'casual'), '/acme/payroll/casual-labor?tab=payments');
     assert.equal(fix('no_account'), null);
     assert.equal(fix('paid', 'e1'), null);
     assert.equal(fix('cash', 'e1'), null);
