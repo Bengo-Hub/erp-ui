@@ -262,19 +262,12 @@ export const payrollApi = {
         return apiClient.post<{ attachment_url?: string; attachment_path?: string }>(`${HRM}/payroll/claims/${claimId}/attachment`, fd);
     },
 
-    // Casual / subcontracted labour register.
-    listCasualLabor: (params?: ListParams) => apiClient.get<Paginated<CasualLabor> | CasualLabor[]>(`${HRM}/payroll/casual-labor`, params),
-    createCasualLabor: (data: Partial<CasualLabor>) => apiClient.post<CasualLabor>(`${HRM}/payroll/casual-labor`, data),
-    updateCasualLabor: (id: number | string, data: Partial<CasualLabor>) => apiClient.put<CasualLabor>(`${HRM}/payroll/casual-labor/${id}`, data),
-    approveCasualLabor: (id: number | string) => apiClient.post<CasualLabor>(`${HRM}/payroll/casual-labor/${id}/approve`, {}),
-    deleteCasualLabor: (id: number | string) => apiClient.delete<void>(`${HRM}/payroll/casual-labor/${id}`),
-
-    // Consultant WHT payment vouchers.
-    listConsultantVouchers: (params?: ListParams) => apiClient.get<{ results: ConsultantVoucher[]; count: number; page_total?: string } | ConsultantVoucher[]>(`${PAY}/consultant-vouchers`, params),
+    // Payment vouchers for consultants, outside the monthly run.
+    listConsultantVouchers: (params?: ListParams) => apiClient.get<Paginated<ConsultantVoucher> & { page_total?: string }>(`${PAY}/consultant-vouchers`, params),
     // The tenant's WHT rates on consultancy fees, in percent (resident and non-resident apart).
     whtRates: () => apiClient.get<WhtRates>(`${PAY}/wht-rates`),
     saveWhtRates: (data: WhtRates) => apiClient.put<WhtRates>(`${PAY}/wht-rates`, data),
-    createConsultantVoucher: (data: Partial<ConsultantVoucher>) => apiClient.post<ConsultantVoucher>(`${PAY}/consultant-vouchers`, data),
+    createConsultantVoucher: (data: ConsultantVoucherInput) => apiClient.post<ConsultantVoucher>(`${PAY}/consultant-vouchers`, data),
     approveConsultantVoucher: (id: number | string) => apiClient.post<ConsultantVoucher>(`${PAY}/consultant-vouchers/${id}/approve`, {}),
     deleteConsultantVoucher: (id: number | string) => apiClient.delete<void>(`${PAY}/consultant-vouchers/${id}`),
     consultantVoucherPdf: (id: number | string) => apiClient.getBlob(`${PAY}/consultant-vouchers/${id}/pdf`, `voucher_${id}.pdf`),
@@ -285,6 +278,15 @@ export const payrollApi = {
     createAllocation: (data: Partial<ProjectAllocation>) => apiClient.post<ProjectAllocation>(`${HRM}/project-allocations`, allocationBody(data)),
     updateAllocation: (id: number | string, data: Partial<ProjectAllocation>) => apiClient.put<ProjectAllocation>(`${HRM}/project-allocations/${id}`, allocationBody(data)),
     deleteAllocation: (id: number | string) => apiClient.delete<void>(`${HRM}/project-allocations/${id}`)
+};
+
+/** Payments for casual work, outside the monthly run. `total_issued` is the sum of every payment the filters leave. */
+export const casualPaymentsApi = {
+    list: (params?: ListParams) => apiClient.get<Paginated<CasualPayment> & { total_issued?: string }>(`${PAY}/casual-payments`, params),
+    create: (data: Partial<CasualPayment>) => apiClient.post<CasualPayment>(`${PAY}/casual-payments`, data),
+    update: (id: number | string, data: Partial<CasualPayment>) => apiClient.put<CasualPayment>(`${PAY}/casual-payments/${id}`, data),
+    approve: (id: number | string) => apiClient.post<CasualPayment>(`${PAY}/casual-payments/${id}/approve`, {}),
+    remove: (id: number | string) => apiClient.delete<void>(`${PAY}/casual-payments/${id}`)
 };
 
 export type PayRecordKind = 'advances' | 'losses-damages';
@@ -344,7 +346,7 @@ export interface ProjectAllocation {
     [key: string]: unknown;
 }
 
-export interface CasualLabor {
+export interface CasualPayment {
     id: number | string;
     // settlement_mode: direct_payout (an employee, or somebody only named here) | reimburse_engager.
     settlement_mode?: string;
@@ -369,10 +371,30 @@ export interface CasualLabor {
     project_id?: string;
     cost_center_id?: string;
     engaged_by_employee_id?: string;
+    engaged_by_name?: string;
     /** Optional link to a salary advance used as a float/imprest to pay the casual worker. */
     imprest_advance_id?: string;
+    /** "monthly": every month a copy is made that waits for approval. */
+    repeat?: '' | 'monthly';
+    repeat_until?: string; // YYYY-MM
+    /** The month of the next copy, YYYY-MM. */
+    repeat_next?: string;
+    /** The payment this one was copied from. */
+    repeated_from?: string;
     created_at?: string;
     [key: string]: unknown;
+}
+
+/** A new voucher. The tax and the net amount are worked out by the server. */
+export interface ConsultantVoucherInput {
+    employee_id: string;
+    title: string;
+    /** YYYY-MM */
+    period: string;
+    gross_amount: string;
+    deductions_amount: string;
+    is_resident: boolean;
+    project_id: string;
 }
 
 export interface ConsultantVoucher {

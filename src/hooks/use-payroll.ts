@@ -4,17 +4,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { makeActionHook, makeResourceHooks } from '@/hooks/use-crud-resource';
 import { type ListParams } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
 import {
-    type ConsultantVoucher,
+    casualPaymentsApi,
+    type ConsultantVoucherInput,
     type DisburseCode,
     type DisburseResult,
     payrollApi,
     payRecordsApi,
     type RunTarget,
     type WhtRates,
-    type CasualLabor,
+    type CasualPayment,
     type Claim,
     type ClaimItem,
     type MileageRoute,
@@ -463,49 +465,12 @@ export function useUploadClaimAttachment(claimId: number | string) {
     });
 }
 
-// ---- Casual / subcontracted labour ----
-export function useCasualLabor(params?: ListParams) {
-    return useQuery({
-        queryKey: [KEY, 'casual-labor', params ?? {}],
-        queryFn: () => payrollApi.listCasualLabor(params)
-    });
-}
-
-export function useSaveCasualLabor() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: ({ id, data }: { id?: number | string; data: Partial<CasualLabor> }) => (id ? payrollApi.updateCasualLabor(id, data) : payrollApi.createCasualLabor(data)),
-        onSuccess: (_, { id }) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'casual-labor'] });
-            toast.success(id ? 'Payment changed' : 'Payment added');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to save record'))
-    });
-}
-
-export function useApproveCasualLabor() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (id: number | string) => payrollApi.approveCasualLabor(id),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'casual-labor'] });
-            toast.success('Approved — casual-labour cost posted to finance');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to approve'))
-    });
-}
-
-export function useDeleteCasualLabor() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (id: number | string) => payrollApi.deleteCasualLabor(id),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'casual-labor'] });
-            toast.success('Record deleted');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to delete'))
-    });
-}
+// ---- Payments for casual work ----
+const casualPayments = makeResourceHooks<CasualPayment>('casual-payments', casualPaymentsApi, 'Payment');
+export const useCasualPayments = casualPayments.useList;
+export const useSaveCasualPayment = casualPayments.useSave;
+export const useDeleteCasualPayment = casualPayments.useRemove;
+export const useApproveCasualPayment = makeActionHook('casual-payments', casualPaymentsApi.approve, 'Payment approved. Make the bank file next.', 'Could not approve the payment');
 
 // ---- Consultant WHT payment vouchers ----
 export function useWhtRates() {
@@ -527,14 +492,16 @@ export function useSaveWhtRates() {
 export function useConsultantVouchers(params?: ListParams) {
     return useQuery({
         queryKey: [KEY, 'consultant-vouchers', params ?? {}],
-        queryFn: () => payrollApi.listConsultantVouchers(params)
+        queryFn: () => payrollApi.listConsultantVouchers(params),
+        // Keep the current rows on screen while the next filter or page loads.
+        placeholderData: (prev) => prev
     });
 }
 
 export function useCreateConsultantVoucher() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (data: Partial<ConsultantVoucher>) => payrollApi.createConsultantVoucher(data),
+        mutationFn: (data: ConsultantVoucherInput) => payrollApi.createConsultantVoucher(data),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: [KEY, 'consultant-vouchers'] });
             toast.success('Voucher created');
@@ -543,13 +510,15 @@ export function useCreateConsultantVoucher() {
     });
 }
 
+/** Approving also sends the money. When that fails the voucher stays approved, ready for a bank file. */
 export function useApproveConsultantVoucher() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (id: number | string) => payrollApi.approveConsultantVoucher(id),
-        onSuccess: () => {
+        onSuccess: (voucher) => {
             qc.invalidateQueries({ queryKey: [KEY, 'consultant-vouchers'] });
-            toast.success('Approved — posted to finance and paid');
+            if (voucher.status === 'paid') toast.success('Voucher approved and paid');
+            else toast.warning('Voucher approved, but not paid yet. Make the bank file to pay it.');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to approve'))
     });
@@ -573,7 +542,8 @@ export function useEmailConsultantVouchers() {
         mutationFn: (data: { ids: (number | string)[]; message?: string }) => payrollApi.emailConsultantVouchers(data),
         onSuccess: (r) => {
             qc.invalidateQueries({ queryKey: [KEY, 'consultant-vouchers'] });
-            toast.success(`Queued ${r.queued} voucher email(s)`);
+            if (r.queued) toast.success(r.queued === 1 ? 'One voucher is on its way by email' : `${r.queued} vouchers are on their way by email`);
+            if (r.skipped) toast.warning(`${r.skipped === 1 ? 'One voucher was' : `${r.skipped} vouchers were`} not sent. Check that the consultant has an email address.`);
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to email vouchers'))
     });

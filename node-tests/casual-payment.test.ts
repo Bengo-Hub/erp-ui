@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { canChangeCasual, canPayBy, casualAmount, casualBody, casualFormOf, casualProblem, isKenyanMobile, newCasualForm, withPayee, withWageType } from '../src/lib/casual-payment.ts';
+import { canChangeCasual, canPayBy, casualAmount, casualBody, casualFormOf, casualProblem, isKenyanMobile, isRepeating, newCasualForm, withoutRepeat, withPayee, withWageType } from '../src/lib/casual-payment.ts';
 
 test('a person without a staff record is paid a fixed amount by M-Pesa', () => {
     const form = withPayee({ ...newCasualForm('2026-12-01'), quantity: '3', payment_option: 'bank_transfer' }, 'named');
@@ -43,6 +43,24 @@ test('a saved payment opens as it was', () => {
     assert.equal(employee.payment_option, 'bank_transfer');
     assert.equal(casualAmount(employee), 2000);
     assert.equal(casualFormOf({ id: '3', settlement_mode: 'reimburse_engager', worker_name: 'Demo' }).payee, 'refund');
+});
+
+test('only a payment to a person without a staff record repeats every month', () => {
+    const form = { ...newCasualForm('2026-12'), payee: 'named' as const, worker_name: 'Demo Collector', worker_phone: '0700000000', task_description: 'Rubbish collection', wage_type: 'lump_sum', rate: '3500', payment_option: 'mobile_money', repeats: true, repeat_until: '2027-06' };
+    assert.equal(casualProblem(form), null);
+    const sent = casualBody(form);
+    assert.deepEqual([sent.repeat, sent.repeat_until], ['monthly', '2027-06']);
+    assert.ok(!('repeats' in sent));
+    assert.deepEqual([casualBody({ ...form, payee: 'employee' }).repeat, casualBody({ ...form, payee: 'employee' }).repeat_until], ['', '']);
+    assert.equal(casualProblem({ ...form, repeat_until: '2026-12' }), 'The last month has to come after the payroll month.');
+    assert.equal(casualProblem({ ...form, payroll_month: '', repeat_until: '' }), 'Choose the payroll month the payment starts in.');
+
+    const saved = { id: '1', status: 'approved', settlement_mode: 'direct_payout', worker_name: 'Demo Collector', worker_phone: '0700000000', task_description: 'Rubbish collection', wage_type: 'lump_sum', amount: '3500.00', payment_option: 'mobile_money', payroll_month: '2026-12-01', repeat: 'monthly' as const, repeat_until: '2027-06' };
+    assert.ok(isRepeating(saved) && !isRepeating({}));
+    const { repeat, repeat_until, ...rest } = withoutRepeat(saved);
+    const { repeat: before, repeat_until: until, ...same } = casualBody(casualFormOf(saved));
+    assert.deepEqual([repeat, repeat_until, before, until], ['', '', 'monthly', '2027-06']);
+    assert.deepEqual(rest, same);
 });
 
 test('only a payment that is not approved can be changed', () => {

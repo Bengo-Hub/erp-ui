@@ -1,6 +1,6 @@
 /** Who a casual payment goes to and what its form needs. */
 
-import type { CasualLabor } from './api/payroll';
+import type { CasualPayment } from './api/payroll';
 
 export type CasualPayee = 'employee' | 'named' | 'refund';
 
@@ -25,7 +25,17 @@ export interface CasualForm {
     payroll_month: string; // YYYY-MM
     payment_date: string;
     project_id: string;
+    /** The same payment every month, for a person without a staff record. */
+    repeats: boolean;
+    /** The last month it repeats (YYYY-MM); empty = until it is stopped. */
+    repeat_until: string;
 }
+
+export const CASUAL_STATUSES = [
+    { value: 'pending', label: 'Waiting' },
+    { value: 'approved', label: 'Approved' },
+    { value: 'paid', label: 'Paid' }
+];
 
 const LUMP_SUM = 'lump_sum';
 
@@ -49,11 +59,13 @@ export const newCasualForm = (month = ''): CasualForm => ({
     payment_option: '',
     payroll_month: month.slice(0, 7),
     payment_date: '',
-    project_id: ''
+    project_id: '',
+    repeats: false,
+    repeat_until: ''
 });
 
 /** A saved payment as the form shows it. */
-export function casualFormOf(row: CasualLabor): CasualForm {
+export function casualFormOf(row: CasualPayment): CasualForm {
     const fixed = row.wage_type === LUMP_SUM;
     const payee: CasualPayee = row.settlement_mode === 'reimburse_engager' ? 'refund' : row.employee_id ? 'employee' : 'named';
     const option = row.payment_option ?? '';
@@ -71,9 +83,13 @@ export function casualFormOf(row: CasualLabor): CasualForm {
         payment_option: canPayBy(payee, option) ? option : 'mobile_money',
         payroll_month: (row.payroll_month ?? '').slice(0, 7),
         payment_date: (row.payment_date ?? '').slice(0, 10),
-        project_id: row.project_id ?? ''
+        project_id: row.project_id ?? '',
+        repeats: isRepeating(row),
+        repeat_until: (row.repeat_until ?? '').slice(0, 7)
     };
 }
+
+export const isRepeating = (row: Pick<CasualPayment, 'repeat'>) => row.repeat === 'monthly';
 
 /** The form with somebody else to pay. A piece of work by a person without a record has one price. */
 export function withPayee(form: CasualForm, payee: CasualPayee): CasualForm {
@@ -102,6 +118,8 @@ export function casualProblem(form: CasualForm): string | null {
             if (!named) return 'Write the name of the person paid.';
             if (!form.task_description.trim()) return 'Write what the work was.';
             if (form.payment_option === 'mobile_money' && !isKenyanMobile(form.worker_phone)) return 'Write the Kenyan mobile number the M-Pesa payment goes to.';
+            if (form.repeats && !form.payroll_month) return 'Choose the payroll month the payment starts in.';
+            if (form.repeats && form.repeat_until && form.repeat_until <= form.payroll_month) return 'The last month has to come after the payroll month.';
             break;
         case 'refund':
             if (!named) return 'Write the name of the worker.';
@@ -111,10 +129,13 @@ export function casualProblem(form: CasualForm): string | null {
 }
 
 /** What is saved. Only what belongs to the chosen payee is sent, so nobody else stays on the payment. */
-export function casualBody({ payee, ...form }: CasualForm): Partial<CasualLabor> {
+export function casualBody({ payee, repeats, ...form }: CasualForm): Partial<CasualPayment> {
     const employee = payee === 'employee';
+    const again = repeats && payee === 'named';
     return {
         ...form,
+        repeat: again ? 'monthly' : '',
+        repeat_until: again ? form.repeat_until : '',
         settlement_mode: payee === 'refund' ? 'reimburse_engager' : 'direct_payout',
         employee_id: employee ? form.employee_id : '',
         worker_name: employee ? '' : form.worker_name.trim(),
@@ -126,4 +147,7 @@ export function casualBody({ payee, ...form }: CasualForm): Partial<CasualLabor>
 }
 
 /** An approved payment is in the books and stays as it is. */
-export const canChangeCasual = (row: Pick<CasualLabor, 'status'>) => row.status !== 'approved' && row.status !== 'paid';
+export const canChangeCasual = (row: Pick<CasualPayment, 'status'>) => row.status !== 'approved' && row.status !== 'paid';
+
+/** The same payment without the monthly repeat. Copies already made stay. */
+export const withoutRepeat = (row: CasualPayment) => casualBody({ ...casualFormOf(row), repeats: false });
