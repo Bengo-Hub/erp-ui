@@ -47,8 +47,7 @@ interface LoanForm {
 const trim = (n?: string) => (n && Number(n) ? String(Number(n)) : '');
 
 function formOf(loan: Loan | null, employeeName: string): LoanForm {
-    if (!loan)
-        return { employee: '', employeeName: '', type: '', amount: '', months: '', first: isoDay().slice(0, 7), method: 'none', rate: '', period: 'year', fringe: false, installment: '' };
+    if (!loan) return { employee: '', employeeName: '', type: '', amount: '', months: '', first: isoDay().slice(0, 7), method: 'none', rate: '', period: 'year', fringe: false, installment: '' };
     return {
         employee: String(loan.employee_id ?? loan.employee ?? ''),
         employeeName,

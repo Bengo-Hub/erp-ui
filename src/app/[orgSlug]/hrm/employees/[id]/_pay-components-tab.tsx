@@ -320,11 +320,7 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
             <ConfirmDialog
                 open={!!toDelete}
                 title={toDelete?.exception ? `Use the company's rule for ${toDelete.title}?` : `Remove ${toDelete?.title ?? 'this item'}?`}
-                description={
-                    toDelete?.exception
-                        ? 'From the next run this person gets the item like everybody else in the company.'
-                        : 'Payroll stops applying it from the next run. Payslips already generated keep their lines.'
-                }
+                description={toDelete?.exception ? 'From the next run this person gets the item like everybody else in the company.' : 'Payroll stops applying it from the next run. Payslips already generated keep their lines.'}
                 confirmLabel={toDelete?.exception ? "Use the company's rule" : 'Remove'}
                 destructive={!toDelete?.exception}
                 loading={del.isPending}

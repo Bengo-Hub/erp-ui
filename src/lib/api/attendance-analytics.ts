@@ -6,6 +6,8 @@ import { orFallback } from "@/lib/api/not-found";
 export interface AttendanceToday {
   expected: number;
   present: number;
+  /** Present without a shift today, so not among the expected. */
+  unplanned: number;
   late: number;
   absent: number;
   /** Expected today but their shift start plus grace has not passed yet. */
@@ -55,6 +57,7 @@ function normalize(raw: Partial<AttendanceAnalytics> | null): AttendanceAnalytic
     today: {
       expected: num(t.expected),
       present: num(t.present),
+      unplanned: num(t.unplanned),
       late: num(t.late),
       absent: num(t.absent),
       not_in_yet: t.not_in_yet === undefined ? undefined : num(t.not_in_yet),

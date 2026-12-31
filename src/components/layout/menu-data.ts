@@ -1,4 +1,4 @@
-import { Banknote, Briefcase, Building2, CalendarClock, ClipboardList, Clock, DoorOpen, Fingerprint, FileBarChart, FileText, GraduationCap, LayoutDashboard, MessageSquareWarning, Receipt, Settings, Star, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Banknote, Briefcase, Building2, CalendarClock, ClipboardCheck, ClipboardList, Clock, DoorOpen, Fingerprint, FileBarChart, FileText, GraduationCap, LayoutDashboard, MessageSquareWarning, Receipt, Settings, Star, UserCog, Users, type LucideIcon } from 'lucide-react';
 
 import { EXTERNAL_SERVICES } from '@/config/external-services';
 
@@ -48,6 +48,8 @@ export const APP_MENU: MenuSection[] = [
         items: [
             { label: 'Dashboard', to: '', icon: LayoutDashboard },
             { label: 'My Dashboard', to: '/ess', icon: Users },
+            // Anybody can be named as an approver, so no permission: the API answers with what is theirs.
+            { label: 'Approvals', to: '/approvals', icon: ClipboardCheck },
             // Everybody's own records: no permission needed, the API answers only with theirs.
             { label: 'My Payslips', to: '/ess/payslips', icon: Receipt, feature: 'payroll' },
             { label: 'My Grievances', to: '/ess/grievances', icon: MessageSquareWarning },

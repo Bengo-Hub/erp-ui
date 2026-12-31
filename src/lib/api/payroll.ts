@@ -71,8 +71,7 @@ export interface PayrollIssue {
     message: string;
 }
 
-export type PayItemSection =
-    'earning_cash' | 'benefit_noncash' | 'reimbursement' | 'deduction_before_tax' | 'tax' | 'relief' | 'deduction_after_tax' | 'employer_contribution' | 'deduction_shortfall';
+export type PayItemSection = 'earning_cash' | 'benefit_noncash' | 'reimbursement' | 'deduction_before_tax' | 'tax' | 'relief' | 'deduction_after_tax' | 'employer_contribution' | 'deduction_shortfall';
 
 /** One line of the pay, as the payslip will show it. */
 export interface PayItem {

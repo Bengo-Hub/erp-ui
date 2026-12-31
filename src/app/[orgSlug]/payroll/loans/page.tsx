@@ -162,9 +162,7 @@ export default function EmployeeLoansPage() {
             <ConfirmDialog
                 open={!!switching}
                 title={switching?.is_active ? 'Stop taking installments?' : 'Take installments again?'}
-                description={
-                    switching?.is_active ? 'Payroll takes nothing for this loan until you start it again. The balance stays.' : 'Payroll takes the monthly installment again from the next run.'
-                }
+                description={switching?.is_active ? 'Payroll takes nothing for this loan until you start it again. The balance stays.' : 'Payroll takes the monthly installment again from the next run.'}
                 confirmLabel={switching?.is_active ? 'Stop' : 'Start again'}
                 loading={save.isPending}
                 onCancel={() => setSwitching(null)}
@@ -175,11 +173,7 @@ export default function EmployeeLoansPage() {
                 open={!!viewing}
                 onClose={() => setViewing(null)}
                 title={`Loan recoveries, ${nameOf(viewing)}`}
-                description={
-                    viewing
-                        ? `Lent ${formatMoney(viewing.principal_amount)}, repaid ${formatMoney(viewing.total_repaid ?? viewing.amount_repaid)}, balance ${formatMoney(viewing.balance)}. ${viewing.formula ?? ''}`
-                        : undefined
-                }
+                description={viewing ? `Lent ${formatMoney(viewing.principal_amount)}, repaid ${formatMoney(viewing.total_repaid ?? viewing.amount_repaid)}, balance ${formatMoney(viewing.balance)}. ${viewing.formula ?? ''}` : undefined}
                 maxWidth="max-w-2xl"
             >
                 <DataTable

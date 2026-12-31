@@ -1,6 +1,6 @@
 "use client";
 
-import { Fingerprint, LogOut, MapPin, ScanLine, type LucideIcon } from "lucide-react";
+import { CalendarX2, Fingerprint, LogOut, MapPin, ScanLine, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 
 import { Card } from "@/components/ui/base";
@@ -104,7 +104,8 @@ export function TodayStrip({
   const t = data.today;
   const segments = segmentsFor(t);
   const total = segments.reduce((s, x) => s + x.value, 0);
-  const inNow = t.present;
+  // Whoever came without a shift is not one of the expected, so the headline leaves them out.
+  const inNow = t.present - t.unplanned;
   const rate = t.expected > 0 ? Math.round((inNow / t.expected) * 100) : null;
   const summary = segments.map((s) => `${s.label} ${s.value}`).join(", ");
 
@@ -151,6 +152,7 @@ export function TodayStrip({
       <div className="flex flex-wrap gap-2 border-t border-border pt-3">
         <Signal icon={MapPin} label="in the field" value={formatNumber(t.field, 0)} />
         <Signal icon={LogOut} label="left early" value={formatNumber(t.early_leave, 0)} />
+        {t.unplanned > 0 && <Signal icon={CalendarX2} label="came in without a shift" value={formatNumber(t.unplanned, 0)} href={`/${orgSlug}/hrm/attendance/shift-planner`} tone="attention" />}
         {showDevices && (
           <>
             <Signal

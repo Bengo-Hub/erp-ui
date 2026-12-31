@@ -45,11 +45,11 @@ export function PreviewTable({ rows, title, isLoading, error }: { rows: PayrollP
             total: formatMoney(columnTotal(rows, group, name))
         }));
 
+    // Who, gross and net stay in view; everything between them scrolls.
     const columns: Column<PayrollPreviewRow>[] = [
         {
             header: 'Employee',
-            className: 'sticky left-0 z-10 bg-card',
-            headerClassName: 'sticky left-0 z-10 bg-card',
+            pin: { side: 'left', width: 12 },
             cell: (r) => (
                 <span className="block min-w-32">
                     <span className="font-medium">{nameOf(r)}</span>
@@ -58,11 +58,9 @@ export function PreviewTable({ rows, title, isLoading, error }: { rows: PayrollP
             ),
             total: 'Total'
         },
-        ...(mixed
-            ? [{ header: 'Paid as', cell: (r: PayrollPreviewRow) => <Badge variant={r.pay_type === 'staff' ? 'secondary' : 'outline'}>{PAY_TYPE_LABEL[r.pay_type ?? 'staff']}</Badge> }]
-            : []),
+        { header: 'Gross pay', ...right, pin: { side: 'left', width: 10 }, className: `${right.className} font-semibold`, cell: (r) => formatMoney(r.gross_pay), total: formatMoney(sum(rows, 'gross_pay')) },
+        ...(mixed ? [{ header: 'Paid as', cell: (r: PayrollPreviewRow) => <Badge variant={r.pay_type === 'staff' ? 'secondary' : 'outline'}>{PAY_TYPE_LABEL[r.pay_type ?? 'staff']}</Badge> }] : []),
         ...items('earnings'),
-        { header: 'Gross pay', ...right, className: `${right.className} font-semibold`, cell: (r) => formatMoney(r.gross_pay), total: formatMoney(sum(rows, 'gross_pay')) },
         ...items('deductions'),
         {
             header: 'Total deductions',
@@ -78,9 +76,11 @@ export function PreviewTable({ rows, title, isLoading, error }: { rows: PayrollP
             total: formatMoney(sum(rows, 'total_deductions'))
         },
         ...items('claims'),
+        ...(showOthers ? items('others') : []),
         {
             header: 'Net pay',
             ...right,
+            pin: { side: 'right', width: 10 },
             className: `${right.className} font-bold`,
             cell: (r) => (
                 <span>
@@ -89,8 +89,7 @@ export function PreviewTable({ rows, title, isLoading, error }: { rows: PayrollP
                 </span>
             ),
             total: formatMoney(sum(rows, 'net_pay'))
-        },
-        ...(showOthers ? items('others') : [])
+        }
     ];
 
     const sheet = (): PrintSheet => {

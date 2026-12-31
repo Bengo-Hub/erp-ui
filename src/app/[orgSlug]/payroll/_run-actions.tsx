@@ -160,15 +160,7 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
             )}
             {!st.can_submit && !awaitingDecision && !st.can_disburse && st.paid === st.payslips && <p className="text-center text-sm text-muted-foreground">Every payslip in this run is paid.</p>}
 
-            <ApproveSignatureDialog
-                open={pending === 'approve'}
-                title={CONFIRM.approve.title}
-                description={CONFIRM.approve.body}
-                confirmLabel={CONFIRM.approve.label}
-                loading={busy}
-                onCancel={() => setPending(null)}
-                onConfirm={run}
-            />
+            <ApproveSignatureDialog open={pending === 'approve'} title={CONFIRM.approve.title} description={CONFIRM.approve.body} confirmLabel={CONFIRM.approve.label} loading={busy} onCancel={() => setPending(null)} onConfirm={run} />
             <ConfirmDialog
                 open={!!pending && pending !== 'approve'}
                 title={pending ? CONFIRM[pending].title : ''}
