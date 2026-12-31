@@ -3,48 +3,33 @@
 import { useEffect, useState } from 'react';
 
 import { PersonPicker } from '@/components/hrm/person-picker';
+import { InterestFields } from '@/components/payroll/interest-fields';
 import { Button } from '@/components/ui/base';
 import { Combobox } from '@/components/ui/combobox';
 import { DataTable } from '@/components/ui/data-table';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Switch } from '@/components/ui/form';
+import { Field, Input, Switch } from '@/components/ui/form';
 import { useLoanSchedule, useLoanTypes, useSaveLoan } from '@/hooks/use-payroll-settings';
 import { normalizeList } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
-import { type InterestMethod, type InterestPeriod, type Loan, type LoanInput, type LoanType } from '@/lib/api/payroll-settings';
+import { type Loan, type LoanInput, type LoanType } from '@/lib/api/payroll-settings';
 import { isoDay } from '@/lib/date-range';
+import { filled, type Interest } from '@/lib/loan-type';
 import { formatMoney } from '@/lib/utils';
-
-export const INTEREST_METHODS: { value: InterestMethod; label: string }[] = [
-    { value: 'none', label: 'No interest' },
-    { value: 'flat', label: 'On the full amount lent (flat)' },
-    { value: 'reducing', label: 'On what is still owed (reducing balance)' }
-];
-
-export const INTEREST_PERIODS: { value: InterestPeriod; label: string }[] = [
-    { value: 'year', label: 'a year' },
-    { value: 'month', label: 'a month' },
-    { value: 'once', label: 'once, for the whole loan' }
-];
 
 const FORM = 'loan-form';
 
-interface LoanForm {
+interface LoanForm extends Interest {
     employee: string;
     employeeName: string;
     type: string;
     amount: string;
     months: string;
     first: string; // YYYY-MM
-    method: InterestMethod;
-    rate: string;
-    period: InterestPeriod;
     fringe: boolean;
     /** Empty = the installment worked out from the terms. */
     installment: string;
 }
-
-const trim = (n?: string) => (n && Number(n) ? String(Number(n)) : '');
 
 function formOf(loan: Loan | null, employeeName: string): LoanForm {
     if (!loan) return { employee: '', employeeName: '', type: '', amount: '', months: '', first: isoDay().slice(0, 7), method: 'none', rate: '', period: 'year', fringe: false, installment: '' };
@@ -52,14 +37,14 @@ function formOf(loan: Loan | null, employeeName: string): LoanForm {
         employee: String(loan.employee_id ?? loan.employee ?? ''),
         employeeName,
         type: loan.loan_type_id ?? '',
-        amount: trim(loan.principal_amount),
+        amount: filled(loan.principal_amount),
         months: String(loan.no_of_installments || loan.installments || ''),
         first: (loan.start_date ?? '').slice(0, 7),
         method: loan.interest_method ?? 'none',
-        rate: trim(loan.interest_rate),
+        rate: filled(loan.interest_rate),
         period: loan.interest_period ?? 'year',
         fringe: loan.fringe_benefit ?? false,
-        installment: loan.own_installment ? trim(loan.monthly_installment) : ''
+        installment: loan.own_installment ? filled(loan.monthly_installment) : ''
     };
 }
 
@@ -101,7 +86,7 @@ export function LoanDialog({ loan, employeeName = '', onClose }: { loan: Loan | 
         change({
             type: id,
             method: t.interest_method ?? 'none',
-            rate: trim(t.interest_rate),
+            rate: filled(t.interest_rate),
             period: t.interest_period ?? 'year',
             months: t.installments ? String(t.installments) : f.months,
             fringe: t.fringe_benefit ?? false
@@ -180,31 +165,7 @@ export function LoanDialog({ loan, employeeName = '', onClose }: { loan: Loan | 
                         <Field label="First month on payroll" htmlFor="loan-first" required help="Payroll takes the first installment in this month">
                             <Input id="loan-first" type="month" value={f.first} onChange={(e) => change({ first: e.target.value })} />
                         </Field>
-                        <Field label="Interest" htmlFor="loan-method">
-                            <Select id="loan-method" value={f.method} onChange={(e) => change({ method: e.target.value as InterestMethod, period: e.target.value === 'reducing' && f.period === 'once' ? 'month' : f.period })}>
-                                {INTEREST_METHODS.map((m) => (
-                                    <option key={m.value} value={m.value}>
-                                        {m.label}
-                                    </option>
-                                ))}
-                            </Select>
-                        </Field>
-                        {f.method !== 'none' && (
-                            <>
-                                <Field label="Interest rate (%)" htmlFor="loan-rate" required>
-                                    <Input id="loan-rate" type="number" step="0.01" min="0" value={f.rate} onChange={(e) => change({ rate: e.target.value })} />
-                                </Field>
-                                <Field label="The rate is charged" htmlFor="loan-period">
-                                    <Select id="loan-period" value={f.period} onChange={(e) => change({ period: e.target.value as InterestPeriod })}>
-                                        {INTEREST_PERIODS.filter((p) => f.method === 'flat' || p.value !== 'once').map((p) => (
-                                            <option key={p.value} value={p.value}>
-                                                {p.label}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </Field>
-                            </>
-                        )}
+                        <InterestFields id="loan" value={f} onChange={change} />
                     </>
                 )}
 
