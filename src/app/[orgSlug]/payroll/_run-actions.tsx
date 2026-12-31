@@ -4,6 +4,7 @@ import { CheckCircle2, ClipboardCheck, Send, Undo2, XCircle } from 'lucide-react
 import { useState } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
+import { BankFileButton } from '@/components/payroll/bank-file-button';
 import { ApproveSignatureDialog } from '@/components/signature/approve-signature-dialog';
 import { Badge, Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -142,6 +143,7 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
                         </Button>
                     </PermissionGate>
                 )}
+                {st.approved + st.posted > 0 && <BankFileButton source="payroll" month={target.payment_period} />}
                 {st.can_reverse && (
                     <PermissionGate permission={['hrm.payroll.disburse']}>
                         <Button variant="outline" onClick={() => setPending('reverse')} disabled={busy}>

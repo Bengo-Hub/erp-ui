@@ -4,6 +4,7 @@ import { BadgeCheck, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { PermissionGate } from "@/components/auth/permission-gate";
+import { BankFileButton } from "@/components/payroll/bank-file-button";
 import { Badge, Button, Card } from "@/components/ui/base";
 import { Combobox } from "@/components/ui/combobox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -165,12 +166,13 @@ export default function CasualEmployeesPage() {
         title="Casual Employees"
         subtitle="Daily/hourly wages, overtime and payments-in-lieu — paid by the unit, outside the PAYE run."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {totalIssued != null && (
               <span className="rounded-md bg-muted px-3 py-1.5 text-sm">
                 Total Issued: <span className="font-semibold">{formatMoney(totalIssued)}</span>
               </span>
             )}
+            <BankFileButton source="casual" month={month} size="sm" />
             <PermissionGate permission={["hrm.payroll.manage"]}>
               <Button size="sm" onClick={openAdd}>
                 <Plus className="mr-1.5 size-4" /> Add Casual Payment
