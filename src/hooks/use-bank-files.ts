@@ -3,13 +3,48 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { bankFilesApi, type BankFilePeople, type BankFileRequest } from '@/lib/api/bank-files';
+import { bankFilesApi, type BankFilePeople, type BankFileRequest, type BankFileTemplate } from '@/lib/api/bank-files';
 import { extractApiError } from '@/lib/api/error';
+import { type SettingScope } from '@/lib/api/inherited';
 import { downloadBlob } from '@/lib/download';
 
 const KEY = 'bank-files';
 
-export const useBankFileTemplates = () => useQuery({ queryKey: [KEY, 'templates'], queryFn: bankFilesApi.templates });
+export const useBankFileTemplates = (scope: SettingScope = 'tenant') => useQuery({ queryKey: [KEY, 'templates', scope], queryFn: () => bankFilesApi.templates(scope) });
+
+/** Reads the templates and the preview again after a template changed. */
+export function useRefreshBankFiles() {
+    const qc = useQueryClient();
+    return () => {
+        qc.invalidateQueries({ queryKey: [KEY] });
+    };
+}
+
+export function useAddBankFileTemplate(scope: SettingScope) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (data: { name: string; from: string }) => bankFilesApi.addTemplate(scope, data),
+        // Wait for the list, so the new template can be opened at once.
+        onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, 'templates'] }),
+        onError: (e) => toast.error(extractApiError(e, 'The template could not be added'))
+    });
+}
+
+export function useDeleteBankFileTemplate(scope: SettingScope) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (key: string) => bankFilesApi.deleteTemplate(scope, key),
+        onSuccess: () => {
+            toast.success('Template deleted');
+            return qc.invalidateQueries({ queryKey: [KEY, 'templates'] });
+        },
+        onError: (e) => toast.error(extractApiError(e, 'The template could not be deleted'))
+    });
+}
+
+/** What a template makes of two made-up people, or why it is not complete yet. */
+export const useBankFileSample = (template: BankFileTemplate | null) =>
+    useQuery({ queryKey: [KEY, 'sample', template], queryFn: () => bankFilesApi.sample(template!), enabled: !!template, placeholderData: keepPreviousData, retry: false, staleTime: Infinity });
 
 export const usePayingAccounts = () => useQuery({ queryKey: [KEY, 'accounts'], queryFn: bankFilesApi.accounts });
 

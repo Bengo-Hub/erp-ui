@@ -1,7 +1,7 @@
 /** Payment files a company uploads to its bank (erp-api `/hrm/bank-files`). */
 
 import { apiClient } from '@/lib/api/client';
-import { type InheritedRecord } from '@/lib/api/doc-templates';
+import { type InheritedRecord, type SettingScope } from '@/lib/api/doc-templates';
 
 export type BankFileSource = 'payroll' | 'casual' | 'vouchers' | 'advances';
 export type BankFileKind = 'both' | 'bank' | 'mobile';
@@ -127,8 +127,18 @@ const withPeople = (path: string, people: BankFilePeople) => {
     return query ? `${path}?${query}` : path;
 };
 
+/** One template is an inherited setting: read, save and reset it with `useInheritedSetting`. */
+export const templatePath = (key: string) => `${BASE}/templates/${key}`;
+
+const inScope = (path: string, scope: SettingScope) => (scope === 'platform' ? `${path}?scope=platform` : path);
+
 export const bankFilesApi = {
-    templates: () => apiClient.get<BankFileTemplates>(`${BASE}/templates`),
+    templates: (scope: SettingScope) => apiClient.get<BankFileTemplates>(inScope(`${BASE}/templates`, scope)),
+    /** `from` is the template to copy; without it the new one starts blank. */
+    addTemplate: (scope: SettingScope, data: { name: string; from: string }) => apiClient.post<BankFileTemplateItem>(inScope(`${BASE}/templates`, scope), data),
+    deleteTemplate: (scope: SettingScope, key: string) => apiClient.delete<unknown>(inScope(templatePath(key), scope)),
+    /** Two made-up people in a template that is being edited. */
+    sample: (template: BankFileTemplate) => apiClient.post<{ rows: string[][] }>(`${BASE}/sample`, template),
     accounts: () => apiClient.get<PayingAccounts>(`${BASE}/accounts`),
     preview: (request: BankFileRequest, people: BankFilePeople) => apiClient.post<BankFilePreview>(withPeople(`${BASE}/preview`, people), request),
     /** `total` is the one of the preview: the API refuses when the payments changed since. */

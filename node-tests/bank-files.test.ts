@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PayingAccount } from '../src/lib/api/bank-files.ts';
-import { bankFilePath, fixFor, formatName, headLines, isBankFileSource, startPayer } from '../src/lib/bank-files.ts';
+import { bankFilePath, columnOptions, fixFor, formatName, headLines, isBankFileSource, moveColumn, startPayer, withField, withFormat } from '../src/lib/bank-files.ts';
 
 const account = (id: string): PayingAccount => ({ id, name: 'Main', bank: 'Example Bank', account: '0011', sort_code: '01100' });
 
@@ -35,7 +35,32 @@ test('the paying account starts with the one used last time', () => {
     assert.deepEqual(startPayer(both, undefined), {});
 });
 
+test('a column moves one place and stops at the ends', () => {
+    const columns = ['A', 'B', 'C'].map((header) => ({ header, field: 'name' }));
+    const order = (from: number, by: 1 | -1) =>
+        moveColumn(columns, from, by)
+            .map((c) => c.header)
+            .join('');
+    assert.equal(order(1, -1), 'BAC');
+    assert.equal(order(1, 1), 'ACB');
+    assert.equal(order(0, -1), 'ABC');
+    assert.equal(order(2, 1), 'ABC');
+    assert.equal(columns.map((c) => c.header).join(''), 'ABC');
+});
+
+test('a column that shows something else keeps its heading and drops the formats that no longer fit', () => {
+    const plain = (v: object) => JSON.parse(JSON.stringify(v));
+    assert.deepEqual(plain(withField({ header: 'Net Pay', field: 'amount', whole_amount: true, required: true }, 'account')), { header: 'Net Pay', field: 'account', required: true });
+    assert.deepEqual(plain(withField({ header: 'X', field: 'text', text: 'SALARY', required: true }, 'empty')), { header: 'X', field: 'empty' });
+});
+
+test('an account, a code and an amount are never cut short', () => {
+    for (const field of ['account', 'from_account', 'sort_code', 'from_sort_code', 'bank_code', 'branch_code', 'amount']) assert.equal(columnOptions(field).length, false, field);
+    assert.equal(columnOptions('name').length, true);
+});
+
 test('the head of a file and its name', () => {
+    assert.deepEqual(withFormat('excel'), { format: 'excel', extension: 'xlsx' });
     assert.equal(headLines({ title_row: true, header_row: true }), 2);
     assert.equal(headLines({ title_row: false, header_row: true }), 1);
     assert.equal(formatName({ format: 'text', extension: 'txt' }), 'Text file (.txt)');

@@ -8,12 +8,14 @@ import { useState } from 'react';
 import { PermissionGate } from '@/components/auth/permission-gate';
 import { OutletFilter } from '@/components/outlet/outlet-filter';
 import { BankFileLines } from '@/components/payroll/bank-file-lines';
+import { BankFileTemplatesEditor } from '@/components/payroll/bank-file-templates';
 import { PayingAccountFields } from '@/components/payroll/paying-account';
 import { Button, Card, CardContent } from '@/components/ui/base';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Field, Input, Select, Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { Tabs } from '@/components/ui/tabs';
 import { useBankFilePreview, useBankFileTemplates, useDownloadBankFile, usePayingAccounts } from '@/hooks/use-bank-files';
 import { useDepartmentOptions } from '@/hooks/use-option-hooks';
 import { type BankFileLeftOut, type BankFilePayer, type BankFileRequest, type BankFileSource } from '@/lib/api/bank-files';
@@ -23,11 +25,23 @@ import { EMPLOYMENT_TYPES } from '@/lib/hrm';
 import { formatMoney } from '@/lib/utils';
 import { useOutletFilterStore } from '@/store/outlet-filter';
 
+const TABS = [
+    { key: 'file', label: 'Make a File' },
+    { key: 'templates', label: 'Templates' }
+];
+
 export default function BankFilesPage() {
+    const [tab, setTab] = useState('file');
     return (
         <div className="space-y-4 p-4 sm:p-6">
             <PermissionGate permission="hrm.payroll.manage" fallback={<EmptyState title="Bank payment files" description="You need the right to manage payroll to make these files." />}>
-                <MakeFile />
+                <PageHeader title="Bank payment files" subtitle="Make the file your bank pays from, then upload it on the bank's website." actions={tab === 'file' && <OutletFilter />} />
+                <Tabs tabs={TABS} active={tab} onChange={setTab} />
+                {/* Stays in place while a template is edited, so the choices are still there afterwards. */}
+                <div className={tab === 'file' ? 'space-y-4' : 'hidden'}>
+                    <MakeFile />
+                </div>
+                {tab === 'templates' && <BankFileTemplatesEditor scope="tenant" />}
             </PermissionGate>
         </div>
     );
@@ -116,8 +130,6 @@ function MakeFile() {
 
     return (
         <>
-            <PageHeader title="Bank payment files" subtitle="Make the file your bank pays from, then upload it on the bank's website." actions={<OutletFilter />} />
-
             <Card>
                 <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Field label="What to pay" htmlFor="source">
