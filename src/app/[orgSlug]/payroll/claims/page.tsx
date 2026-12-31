@@ -14,6 +14,7 @@ import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useFilters } from '@/hooks/use-filters';
 import { useApproveClaim, useClaims, useDeleteClaim } from '@/hooks/use-payroll';
 import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
+import { useMe } from '@/hooks/useMe';
 import { payrollApi, type Claim } from '@/lib/api/payroll';
 import { canApproveClaim, canChangeClaim, CLAIM_STATUSES, claimPayment, claimSource, claimStatusLabel, claimTypeLabel } from '@/lib/claim';
 import { type FilterField } from '@/lib/filters';
@@ -41,6 +42,7 @@ export default function ClaimsPage() {
     const list = `/${useParams()?.orgSlug as string}/payroll/claims`;
     const { hasPermission } = useAppPermissions();
     const canManage = hasPermission('hrm.payroll.manage');
+    const { data: me } = useMe();
 
     const filters = useFilters({ ...PEOPLE, status: '', from: '', to: '' });
     const people = usePeopleFields();
@@ -75,7 +77,7 @@ export default function ClaimsPage() {
                       cell: (c: Claim) => (
                           // A click on a button must not open the claim as well.
                           <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                              {canApproveClaim(c) && (
+                              {canApproveClaim(c, me?.employeeId) && (
                                   <IconButton label="Approve" onClick={() => setApproving(c)}>
                                       <CheckCircle2 className="size-4 text-green-600" />
                                   </IconButton>

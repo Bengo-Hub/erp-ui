@@ -59,6 +59,13 @@ test('only a waiting claim changes, and only one with an amount is approved', ()
     assert.equal(canApproveClaim({ status: 'paid', amount: '10.00' }), false);
 });
 
+test('nobody approves their own claim', () => {
+    const claim = { status: 'pending', amount: '10.00', employee_id: 'e1' };
+    assert.equal(canApproveClaim(claim, 'e1'), false);
+    assert.equal(canApproveClaim(claim, 'e2'), true);
+    assert.equal(canApproveClaim(claim), true);
+});
+
 test('a claim from a trip says so, and every claim says how it is paid', () => {
     assert.equal(claimSource({ source: 'logistics', source_details: { days: 1, distance_km: 340 } }), 'From a logistics trip, 1 day, 340 km');
     assert.equal(claimSource({}), '');

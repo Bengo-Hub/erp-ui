@@ -27,8 +27,11 @@ export const claimStatusLabel = (c: Pick<Claim, 'status'>) => CLAIM_STATUSES.fin
 /** An approved claim is booked in finance and goes on a payslip, so only a waiting one changes. */
 export const canChangeClaim = (c: Pick<Claim, 'status'>) => claimStatus(c) === 'pending';
 
-/** Payroll skips a claim without an amount. */
-export const canApproveClaim = (c: Pick<Claim, 'status' | 'amount'>) => canChangeClaim(c) && Number(c.amount) > 0;
+/** Whether the claim is about the signed-in person (`me` is their employee id). */
+export const isOwnClaim = (c: Pick<Claim, 'employee_id'>, me?: string) => !!me && c.employee_id === me;
+
+/** Nobody approves their own claim, and payroll skips a claim without an amount. */
+export const canApproveClaim = (c: Pick<Claim, 'status' | 'amount' | 'employee_id'>, me?: string) => canChangeClaim(c) && Number(c.amount) > 0 && !isOwnClaim(c, me);
 
 /** Claims raised by another service name their source. */
 const SOURCES: Record<string, string> = { logistics: 'a logistics trip' };

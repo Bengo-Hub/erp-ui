@@ -10,8 +10,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { DetailSkeleton, ErrorState } from '@/components/ui/states';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useApproveClaim, useClaim, useSaveClaim, useUploadClaimAttachment } from '@/hooks/use-payroll';
+import { useMe } from '@/hooks/useMe';
 import { type Claim } from '@/lib/api/payroll';
-import { canApproveClaim, canChangeClaim, claimBody, claimFormOf, claimPayment, claimProblem, claimSource, claimStatusLabel, claimTypeLabel } from '@/lib/claim';
+import { canApproveClaim, canChangeClaim, claimBody, claimFormOf, claimPayment, claimProblem, claimSource, claimStatusLabel, claimTypeLabel, isOwnClaim } from '@/lib/claim';
 import { formatMoney } from '@/lib/utils';
 
 import { ClaimFields } from '../_claim-header-form';
@@ -37,6 +38,8 @@ function ClaimEditor({ claim }: { claim: Claim }) {
     const { hasPermission } = useAppPermissions();
     const canManage = hasPermission('hrm.payroll.manage');
     const locked = !canManage || !canChangeClaim(claim);
+    const { data: me } = useMe();
+    const mine = isOwnClaim(claim, me?.employeeId);
 
     const [form, setForm] = useState(() => claimFormOf(claim, ''));
     const [saved, setSaved] = useState(form);
@@ -54,7 +57,7 @@ function ClaimEditor({ claim }: { claim: Claim }) {
                 actions={
                     <>
                         <Badge variant={canChangeClaim(claim) ? 'warning' : 'success'}>{claimStatusLabel(claim)}</Badge>
-                        {canManage && canApproveClaim(claim) && (
+                        {canManage && canApproveClaim(claim, me?.employeeId) && (
                             <Button size="sm" disabled={changed} onClick={() => setApproving(true)}>
                                 <CheckCircle2 className="mr-1.5 size-4" /> Approve
                             </Button>
@@ -73,7 +76,7 @@ function ClaimEditor({ claim }: { claim: Claim }) {
                     <ClaimFields form={form} change={(patch) => setForm((old) => ({ ...old, ...patch }))} claim={claim} locked={locked} />
                     {!locked && (
                         <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-                            <p className="mr-auto text-sm text-muted-foreground">{problem ?? (changed ? 'Save your changes before you approve the claim.' : '')}</p>
+                            <p className="mr-auto text-sm text-muted-foreground">{problem ?? (mine ? 'This is your own claim, so somebody else has to approve it.' : changed ? 'Save your changes before you approve the claim.' : '')}</p>
                             <Button type="submit" size="sm" disabled={save.isPending || !changed || !!problem}>
                                 <Save className="mr-1.5 size-4" /> {save.isPending ? 'Saving…' : 'Save changes'}
                             </Button>
