@@ -57,3 +57,9 @@ Sprint 1 (auth, ApiClient, layout, RBAC, WS-capable client). Pick org-chart + ri
 **Per diem for staff trips (2026-10-13)**
 - Settings, Payroll, Per diem edits the erp-api policy (`GET|PUT /hrm/payroll/per-diem-policy`): on or off, default daily rate, rates by job group, minimum trip distance, most days per claim, auto-approve. Logistics raises the claims when a staff rider finishes a trip.
 - The claims list shows where an external claim came from ("From a logistics trip", days, distance) using the `source` and `source_details` erp-api now returns.
+
+**Bank payment files (2026-12-31)**
+- `/payroll/bank-files` makes the file a company uploads to its bank for salaries, casual work, consultants or advances. `?source=casual&month=2026-12` opens it with that choice. Parts: `components/payroll/{bank-file-button,bank-file-lines,bank-file-templates,paying-account}.tsx`, `hooks/use-bank-files.ts`, `lib/bank-files.ts` with node tests.
+- The Templates tab uses `useInheritedSetting`, so only the changed fields are saved and Reset goes back to the platform default. The example under the columns comes from the API, so it shows exactly what the file will hold.
+- Casual payments: the form is in `payroll/casual-labor/_casual-dialog.tsx` and its rules are in `lib/casual-payment.ts` with node tests.
+- Open: the page has not been used with a file on a bank's website yet, and there is no step to record payments as paid.

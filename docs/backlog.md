@@ -1,6 +1,13 @@
 # ERP UI Backlog
 
-**Last updated:** 2026-12-29. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
+**Last updated:** 2026-12-31. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
+
+## Done (bank payment files, 2026-12-31)
+
+- Payroll, Bank Payment Files: pick what to pay, the month and the bank, see the first lines, the totals and who is left out with a link to fix it, then download. The Templates tab changes the columns, headings and format for the own company, and `/platform/hr` changes the defaults every company inherits.
+- Bank File buttons on the payroll run, casual payments and consultant vouchers. The employee's bank account has a bank code and a branch code.
+- Casual payments go to an employee, to a person without a staff record or back to the employee who paid the worker. A payment can be edited until it is approved.
+- API rules: `erp/erp-api/docs/bank-payment-files.md`.
 
 ## Done (C16: exits, grievances, staffing plan, succession, 2026-12-29)
 
@@ -31,6 +38,7 @@
 - Scheduled payslip emails screen. Source: sprint-2 deferred.
 - Overtime page. Source: sprint-2 scope.
 - Import column mapping for employee import. Source: sprint-2 deferred.
+- A button to record that the payments of a bank file were paid. It needs the step in erp-api first (see its backlog). Source: 2026-12-31, bank payment files.
 
 ## Attendance
 
