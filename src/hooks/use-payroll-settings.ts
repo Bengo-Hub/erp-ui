@@ -216,15 +216,6 @@ export function useRevertRelief() {
     });
 }
 
-// ---- Tax relief management (formulas/relief-status + formula-management) ----
-export function useReliefStatus(reliefType: string | null) {
-    return useQuery({
-        queryKey: ['pay-relief', reliefType],
-        queryFn: () => formulasApi.reliefStatus(reliefType!),
-        enabled: !!reliefType
-    });
-}
-
 export function useUpdateRelief() {
     const qc = useQueryClient();
     return useMutation({

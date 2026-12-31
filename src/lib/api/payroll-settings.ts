@@ -310,8 +310,6 @@ export const formulasApi = {
     /** `forAll` changes the platform formula itself, for every company without its own version (platform owners only). */
     update: (id: number | string, data: Partial<Formula>, forAll = false) => apiClient.put<Formula>(`${PS}/formulas/${id}${scope(forAll)}`, data),
     remove: (id: number | string) => apiClient.delete<void>(`${PS}/formulas/${id}/`),
-    byType: (type: string, params?: ListParams) => apiClient.get<Paginated<Formula> | Formula[]>(`${PS}/formulas/`, { ...params, type }),
-    reliefStatus: (relief_type: string) => apiClient.get<ReliefStatus>(`${PS}/formulas/relief-status/`, { relief_type }),
     updateRelief: (data: { relief_type: string; is_active: boolean; effective_date?: string }) =>
         apiClient.post<ReliefStatus>(`${PS}/formula-management/`, {
             operation: 'update_relief',
