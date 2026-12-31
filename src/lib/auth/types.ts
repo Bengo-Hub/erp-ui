@@ -12,6 +12,8 @@ export interface UserProfile {
   isHqUser?: boolean;
   isPlatformOwner?: boolean;
   isSuperUser?: boolean;
+  /** The caller's own staff record in ERP; missing for a login without one. */
+  employeeId?: string;
   /** auth-api's computed graduated email-verification state (from /auth/me). */
   email_verification?: import('@bengo-hub/shared-ui-lib/auth').EmailVerificationState;
   /**

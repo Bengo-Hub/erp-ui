@@ -23,7 +23,7 @@ function mergeUnique(a: string[], b: string[]): string[] {
  */
 async function fetchServiceMe(
   token: string,
-): Promise<{ roles: string[]; permissions: string[] } | null> {
+): Promise<{ roles: string[]; permissions: string[]; employeeId?: string } | null> {
   try {
     const res = await fetch(`${ERP_API_URL}/api/v1/auth/me/`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
@@ -37,6 +37,7 @@ async function fetchServiceMe(
           ? data.roles
           : [],
       permissions: Array.isArray(data.permissions) ? data.permissions : [],
+      employeeId: data.employee_id || undefined,
     };
   } catch {
     return null;
@@ -92,6 +93,7 @@ async function fetchMe(): Promise<UserProfile> {
     isHqUser: data.is_hq_user === true,
     isPlatformOwner: data.is_platform_owner === true,
     isSuperUser: roles.includes("superuser") || data.is_superuser === true,
+    employeeId: serviceData?.employeeId,
     email_verification: data.email_verification,
     subExempt: jwtClaims.sub_exempt === true,
     billingMode: (jwtClaims.billing_mode as string) ?? "",

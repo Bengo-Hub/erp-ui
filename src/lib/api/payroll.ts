@@ -228,23 +228,6 @@ export const payrollApi = {
     // Payslip emailing
     emailPayslips: (data: Record<string, unknown>) => apiClient.post<{ status?: string }>(`${HRM}/payroll/email-payslips`, data),
 
-    // Advances
-    listAdvances: (params?: ListParams) => apiClient.get<Paginated<PayComponentRecord> | PayComponentRecord[]>(`${PAY}/advances/`, params),
-    createAdvance: (data: Partial<PayComponentRecord>) => apiClient.post<PayComponentRecord>(`${PAY}/advances/`, data),
-    updateAdvance: (id: number | string, data: Partial<PayComponentRecord>) => apiClient.put<PayComponentRecord>(`${PAY}/advances/${id}/`, data),
-    deleteAdvance: (id: number | string) => apiClient.delete<void>(`${PAY}/advances/${id}/`),
-    // Approve → Scheduled (approved+active); Disapprove → Disapproved (approved=false).
-    approveAdvance: (id: number | string) => apiClient.post<PayComponentRecord>(`${PAY}/advances/${id}/approve`, {}),
-    disapproveAdvance: (id: number | string) => apiClient.post<PayComponentRecord>(`${PAY}/advances/${id}/disapprove`, {}),
-
-    // Losses & damages
-    listLossDamages: (params?: ListParams) => apiClient.get<Paginated<PayComponentRecord> | PayComponentRecord[]>(`${PAY}/losses-damages/`, params),
-    createLossDamage: (data: Partial<PayComponentRecord>) => apiClient.post<PayComponentRecord>(`${PAY}/losses-damages/`, data),
-    updateLossDamage: (id: number | string, data: Partial<PayComponentRecord>) => apiClient.put<PayComponentRecord>(`${PAY}/losses-damages/${id}/`, data),
-    deleteLossDamage: (id: number | string) => apiClient.delete<void>(`${PAY}/losses-damages/${id}/`),
-    approveLossDamage: (id: number | string) => apiClient.post<PayComponentRecord>(`${PAY}/losses-damages/${id}/approve`, {}),
-    disapproveLossDamage: (id: number | string) => apiClient.post<PayComponentRecord>(`${PAY}/losses-damages/${id}/disapprove`, {}),
-
     // Labour cost by project for a payroll month (the payroll event's allocation rules).
     labourCost: (month: string) => apiClient.get<LabourCostReport>(`${HRM}/payroll/labour-cost`, { month }),
 
@@ -303,6 +286,17 @@ export const payrollApi = {
     updateAllocation: (id: number | string, data: Partial<ProjectAllocation>) => apiClient.put<ProjectAllocation>(`${HRM}/project-allocations/${id}`, allocationBody(data)),
     deleteAllocation: (id: number | string) => apiClient.delete<void>(`${HRM}/project-allocations/${id}`)
 };
+
+export type PayRecordKind = 'advances' | 'losses-damages';
+
+/** Salary advances, or losses and damages: two lists of the same kind of record. */
+export const payRecordsApi = (kind: PayRecordKind) => ({
+    list: (params?: ListParams) => apiClient.get<Paginated<PayRecord> | PayRecord[]>(`${PAY}/${kind}/`, params),
+    create: (data: PayRecordInput) => apiClient.post<PayRecord>(`${PAY}/${kind}/`, data),
+    update: (id: string, data: PayRecordInput) => apiClient.put<PayRecord>(`${PAY}/${kind}/${id}/`, data),
+    remove: (id: string) => apiClient.delete<void>(`${PAY}/${kind}/${id}/`),
+    decide: (id: string, approve: boolean) => apiClient.post<PayRecord>(`${PAY}/${kind}/${id}/${approve ? 'approve' : 'disapprove'}`, {})
+});
 
 /** One thing payroll applies to an employee for a month. */
 export interface PaySummaryLine {
@@ -423,29 +417,34 @@ export const CASUAL_PAYMENT_OPTIONS = [
     { value: 'cheque', label: 'Cheque' }
 ] as const;
 
-export interface PayComponentRecord {
-    id: number | string;
-    employee?: number;
-    employee_id?: string;
+/** A salary advance, or a loss or damage: money payroll takes back from an employee. */
+export interface PayRecord {
+    id: string;
+    employee_id: string;
     employee_name?: string;
-    amount?: string | number;
-    amount_repaid?: string | number;
-    description?: string;
+    amount?: string;
+    amount_repaid?: string;
     reason?: string;
-    date?: string;
-    status?: string;
+    /** Older notes may hold HTML. */
+    description?: string;
+    date?: string; // YYYY-MM-DD
     approved?: boolean;
+    /** Payroll still works with it. */
     is_active?: boolean;
-    // Installment recovery: no_of_installments>=2 makes the backend create/update a RepayOption.
-    repay_option_id?: string | null;
     no_of_installments?: number;
-    /** Amount recovered per payroll run (the full amount when recovered in one installment). */
+    /** What payroll takes each month: the full amount when it is taken at once. */
     installment_amount?: string;
-    [key: string]: unknown;
 }
 
-/** A payroll month's gross pay split by project (money as decimal strings). */
-/** A background payroll run (POST process-with-formulas starts one). */
+export interface PayRecordInput {
+    employee_id: string;
+    amount: string;
+    date: string;
+    reason: string;
+    no_of_installments: number;
+}
+
+/** The company's withholding tax on consultancy fees, in percent. */
 export interface WhtRates {
     resident_rate: string;
     non_resident_rate: string;
@@ -490,6 +489,7 @@ export interface DisburseResult {
 
 export type DisburseCode = 'approval_pending' | 'approval_rejected' | 'approval_not_configured' | 'no_payout_account' | 'duplicate_request' | 'not_configured' | 'failed' | 'partial';
 
+/** A background payroll run (POST process-with-formulas starts one). */
 export interface PayrollRunJob {
     id: string;
     period: string; // YYYY-MM
@@ -543,6 +543,7 @@ export interface AttendanceDeductionComputeSummary {
     reviewed_kept: number;
 }
 
+/** A payroll month's gross pay split by project (money as decimal strings). */
 export interface LabourCostReport {
     month: string;
     total_gross: string;

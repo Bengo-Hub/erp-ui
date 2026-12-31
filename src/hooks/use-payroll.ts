@@ -11,13 +11,15 @@ import {
     type DisburseCode,
     type DisburseResult,
     payrollApi,
+    payRecordsApi,
     type RunTarget,
     type WhtRates,
     type CasualLabor,
     type Claim,
     type ClaimItem,
     type MileageRoute,
-    type PayComponentRecord,
+    type PayRecordInput,
+    type PayRecordKind,
     type PayrollProcessPayload,
     type PayrollRunJob,
     type AttendanceDeductionStatus,
@@ -25,6 +27,7 @@ import {
 } from '@/lib/api/payroll';
 import { normalizeList } from '@/lib/api/drf';
 import { approvalDecisionApi } from '@/lib/api/attendance-requests';
+import { PAY_RECORD_KINDS, payRecordSaved } from '@/lib/pay-records';
 
 const KEY = 'payroll';
 
@@ -618,103 +621,47 @@ export function useDeleteProjectAllocation() {
     });
 }
 
-// ---- Advances ----
-export function useAdvances(params?: ListParams) {
+// ---- Salary advances, and losses and damages ----
+export function usePayRecords(kind: PayRecordKind, params?: ListParams) {
     return useQuery({
-        queryKey: [KEY, 'advances', params ?? {}],
-        queryFn: () => payrollApi.listAdvances(params)
+        queryKey: [KEY, kind, params ?? {}],
+        queryFn: () => payRecordsApi(kind).list(params)
     });
 }
 
-export function useSaveAdvance() {
+export function useSavePayRecord(kind: PayRecordKind) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, data }: { id?: number | string; data: Partial<PayComponentRecord> }) => (id ? payrollApi.updateAdvance(id, data) : payrollApi.createAdvance(data)),
-        onSuccess: (_r, v) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'advances'] });
-            toast.success(v.id ? 'Advance updated' : 'Advance created');
+        mutationFn: ({ id, data }: { id?: string; data: PayRecordInput }) => (id ? payRecordsApi(kind).update(id, data) : payRecordsApi(kind).create(data)),
+        onSuccess: (saved, { id }) => {
+            qc.invalidateQueries({ queryKey: [KEY, kind] });
+            toast.success(payRecordSaved(PAY_RECORD_KINDS[kind].one, saved, !id));
         },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to save advance'))
+        onError: (e) => toast.error(extractApiError(e, `Could not save the ${PAY_RECORD_KINDS[kind].noun}`))
     });
 }
 
-export function useDeleteAdvance() {
+export function useDeletePayRecord(kind: PayRecordKind) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (id: number | string) => payrollApi.deleteAdvance(id),
+        mutationFn: (id: string) => payRecordsApi(kind).remove(id),
         onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'advances'] });
-            toast.success('Advance deleted');
+            qc.invalidateQueries({ queryKey: [KEY, kind] });
+            toast.success(`${PAY_RECORD_KINDS[kind].one} deleted`);
         },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to delete advance'))
+        onError: (e) => toast.error(extractApiError(e, `Could not delete the ${PAY_RECORD_KINDS[kind].noun}`))
     });
 }
 
-/** Approve (→ Scheduled) or disapprove (→ Disapproved) a salary advance. */
-export function useSetAdvanceApproval() {
+/** Approve a record, so payroll takes it from the next run, or decline it. */
+export function useDecidePayRecord(kind: PayRecordKind) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, approve }: { id: number | string; approve: boolean }) => (approve ? payrollApi.approveAdvance(id) : payrollApi.disapproveAdvance(id)),
-        onSuccess: (_r, v) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'advances'] });
-            toast.success(v.approve ? 'Advance approved & scheduled' : 'Advance disapproved');
+        mutationFn: ({ id, approve }: { id: string; approve: boolean }) => payRecordsApi(kind).decide(id, approve),
+        onSuccess: (_r, { approve }) => {
+            qc.invalidateQueries({ queryKey: [KEY, kind] });
+            toast.success(`${PAY_RECORD_KINDS[kind].one} ${approve ? 'approved' : 'declined'}`);
         },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to update advance'))
-    });
-}
-
-/** Salary advances as `{value,label}` options — used to link a casual-labour engagement to an
- * imprest/float advance (the advance the engaging employee drew to pay the casual worker). */
-export function useAdvanceOptions() {
-    const { data, isLoading } = useAdvances({ limit: 200 });
-    const options = normalizeList<PayComponentRecord>(data).results.map((a) => ({
-        value: String(a.id),
-        label: `${a.employee_name || a.employee_id || 'Advance'} — ${a.amount ?? ''}`
-    }));
-    return { options, isLoading };
-}
-
-// ---- Losses & damages ----
-export function useLossDamages(params?: ListParams) {
-    return useQuery({
-        queryKey: [KEY, 'losses', params ?? {}],
-        queryFn: () => payrollApi.listLossDamages(params)
-    });
-}
-
-export function useSaveLossDamage() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: ({ id, data }: { id?: number | string; data: Partial<PayComponentRecord> }) => (id ? payrollApi.updateLossDamage(id, data) : payrollApi.createLossDamage(data)),
-        onSuccess: (_r, v) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'losses'] });
-            toast.success(v.id ? 'Record updated' : 'Record created');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to save record'))
-    });
-}
-
-export function useDeleteLossDamage() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (id: number | string) => payrollApi.deleteLossDamage(id),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'losses'] });
-            toast.success('Record deleted');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to delete record'))
-    });
-}
-
-/** Approve (→ Scheduled) or disapprove (→ Disapproved) a loss/damage recovery. */
-export function useSetLossDamageApproval() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: ({ id, approve }: { id: number | string; approve: boolean }) => (approve ? payrollApi.approveLossDamage(id) : payrollApi.disapproveLossDamage(id)),
-        onSuccess: (_r, v) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'losses'] });
-            toast.success(v.approve ? 'Recovery approved & scheduled' : 'Recovery disapproved');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to update record'))
+        onError: (e) => toast.error(extractApiError(e, 'Could not save the decision'))
     });
 }
