@@ -6,6 +6,7 @@ import { Mail, Percent, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { PermissionGate } from "@/components/auth/permission-gate";
+import { BankFileButton } from "@/components/payroll/bank-file-button";
 import { ApproveSignatureDialog } from "@/components/signature/approve-signature-dialog";
 import { Button, Card } from "@/components/ui/base";
 import { Combobox } from "@/components/ui/combobox";
@@ -128,12 +129,13 @@ export default function ConsultantsPage() {
         title="Consultants"
         subtitle="Consultancy fee payment vouchers — withholding tax applied, paid via finance (not PAYE)."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {pageTotal != null && (
               <span className="rounded-md bg-muted px-3 py-1.5 text-sm">
                 Page Total: <span className="font-semibold">{formatMoney(pageTotal)}</span>
               </span>
             )}
+            <BankFileButton source="vouchers" size="sm" />
             <PermissionGate permission={["hrm.payroll.manage"]}>
               <Button
                 size="sm"

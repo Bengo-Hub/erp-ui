@@ -34,13 +34,11 @@ export function BankTab({ employeeId }: { employeeId: number | string }) {
   const [toDelete, setToDelete] = useState<EmployeeBankAccount | null>(null);
 
   const { register, handleSubmit, reset, watch, setValue } = useForm<FormValues>();
-  const [bankCode, setBankCode] = useState('');
 
   const openCreate = () => {
     setEditing(null);
-    setIsPrimary(false);
-    reset({ bank_name: "", branch_name: "", account_number: "", account_name: "" });
-    setBankCode("");
+    setIsPrimary(accounts.length === 0);
+    reset({ bank_name: "", bank_code: "", branch_name: "", branch_code: "", account_number: "", account_name: "" });
     setDialogOpen(true);
   };
   const openEdit = (a: EmployeeBankAccount) => {
@@ -48,11 +46,12 @@ export function BankTab({ employeeId }: { employeeId: number | string }) {
     setIsPrimary(!!a.is_primary);
     reset({
       bank_name: a.bank_name,
+      bank_code: a.bank_code,
       branch_name: a.branch_name,
+      branch_code: a.branch_code,
       account_number: a.account_number,
       account_name: a.account_name,
     });
-    setBankCode("");
     setDialogOpen(true);
   };
 
@@ -73,7 +72,19 @@ export function BankTab({ employeeId }: { employeeId: number | string }) {
         </div>
       ),
     },
-    { header: "Branch", cell: (a) => a.branch_name || "—" },
+    {
+      header: "Branch",
+      cell: (a) => (
+        <>
+          {a.branch_name || "—"}
+          {a.branch_code ? (
+            <span className="ml-1 text-xs text-muted-foreground">({a.branch_code})</span>
+          ) : (
+            <Badge variant="warning" className="ml-2">No branch code</Badge>
+          )}
+        </>
+      ),
+    },
     { header: "Account No.", cell: (a) => a.account_number || "—" },
     { header: "Account Name", cell: (a) => a.account_name || "—" },
     {
@@ -139,11 +150,16 @@ export function BankTab({ employeeId }: { employeeId: number | string }) {
           <div className="sm:col-span-2 space-y-4">
             <BankVerifyFields
               bankName={watch("bank_name") ?? ""}
-              bankCode={bankCode}
+              bankCode={watch("bank_code") ?? ""}
               accountNumber={watch("account_number") ?? ""}
               accountName={watch("account_name") ?? ""}
               onChange={(patch) => {
-                if (patch.bank_code !== undefined) setBankCode(patch.bank_code);
+                // Another bank was picked: the branch belongs to the old one.
+                if (patch.bank_code !== undefined && patch.bank_name !== undefined) {
+                  setValue("branch_name", "");
+                  setValue("branch_code", "");
+                }
+                if (patch.bank_code !== undefined) setValue("bank_code", patch.bank_code);
                 if (patch.bank_name !== undefined) setValue("bank_name", patch.bank_name);
                 if (patch.account_number !== undefined) setValue("account_number", patch.account_number);
                 if (patch.account_name !== undefined) setValue("account_name", patch.account_name);
@@ -152,6 +168,9 @@ export function BankTab({ employeeId }: { employeeId: number | string }) {
           </div>
           <Field label="Branch">
             <Input {...register("branch_name")} />
+          </Field>
+          <Field label="Branch code" help="Three digits, from the bank or a cheque leaf. Bank payment files need it.">
+            <Input inputMode="numeric" maxLength={11} {...register("branch_code")} />
           </Field>
           <div className="flex items-center gap-2 sm:col-span-2">
             <Switch checked={isPrimary} onChange={setIsPrimary} id="bank-primary" />
