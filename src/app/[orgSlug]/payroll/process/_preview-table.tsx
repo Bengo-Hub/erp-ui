@@ -1,88 +1,148 @@
 'use client';
 
-import { Card } from '@/components/ui/base';
+import { useState } from 'react';
+
+import { Badge, Card } from '@/components/ui/base';
 import { DataTable, type Column } from '@/components/ui/data-table';
-import { useStatutoryToggles } from '@/hooks/use-payroll-settings';
-import { type PayrollPreviewRow } from '@/lib/api/payroll';
+import { Switch } from '@/components/ui/form';
+import { PrintMenu } from '@/components/ui/print-menu';
+import { PAY_TYPE_LABEL, type PayrollPreviewRow } from '@/lib/api/payroll';
+import { outletFact } from '@/lib/api/print';
+import { columnTotal, itemsIn, payColumns, type PayGroup } from '@/lib/pay-items';
+import { printTable, type PrintColumn, type PrintSheet } from '@/lib/print-sheet';
 import { formatMoney } from '@/lib/utils';
 
-function num(v: unknown): number {
-    const n = typeof v === 'string' ? parseFloat(v) : (v as number);
+const num = (v: unknown): number => {
+    const n = Number(v);
     return Number.isFinite(n) ? n : 0;
-}
+};
+const sum = (rows: PayrollPreviewRow[], key: keyof PayrollPreviewRow) => rows.reduce((all, r) => all + Math.round(num(r[key]) * 100), 0) / 100;
+const nameOf = (r: PayrollPreviewRow) => r.employee_name || 'Unnamed employee';
+const right = { className: 'whitespace-nowrap text-right tabular-nums', headerClassName: 'text-right' };
 
-/** Read-only preview of computed payroll lines before committing the run. */
-export function PreviewTable({ rows, isLoading, error }: { rows: PayrollPreviewRow[]; isLoading?: boolean; error?: unknown }) {
-    const totals = rows.reduce<{ gross: number; deductions: number; net: number }>(
-        (acc, r) => ({
-            gross: acc.gross + num(r.gross_pay),
-            deductions: acc.deductions + num(r.total_deductions),
-            net: acc.net + num(r.net_pay)
-        }),
-        { gross: 0, deductions: 0, net: 0 }
-    );
+/** The payroll of a month before it is run: one row per person and one column per item on the pay. */
+export function PreviewTable({ rows, title, isLoading, error }: { rows: PayrollPreviewRow[]; title: string; isLoading?: boolean; error?: unknown }) {
+    const [showOthers, setShowOthers] = useState(false);
+    const mixed = rows.some((r) => r.pay_type && r.pay_type !== 'staff');
+    const hasOthers = payColumns(rows, 'others').length > 0;
 
-    // Statutory columns follow the tenant's toggles (Settings → Payroll → Statutory):
-    // disabled deductions are not processed by the engine, so their columns are hidden.
-    const toggles = useStatutoryToggles();
+    // An item with a label of its own, such as what was bought on credit, is named under its amount.
+    const items = (group: PayGroup): Column<PayrollPreviewRow>[] =>
+        payColumns(rows, group).map((name) => ({
+            header: name,
+            ...right,
+            cell: (r) => {
+                const own = itemsIn(r, group, name);
+                if (!own.length) return <span className="text-muted-foreground">0</span>;
+                const labels = own.map((i) => i.label).filter((label) => label !== name);
+                return (
+                    <span title={labels.join('\n') || undefined}>
+                        {formatMoney(columnTotal([r], group, name))}
+                        {labels.length > 0 && <span className="ml-auto block max-w-40 truncate text-xs text-muted-foreground">{labels.join(', ')}</span>}
+                    </span>
+                );
+            },
+            total: formatMoney(columnTotal(rows, group, name))
+        }));
 
     const columns: Column<PayrollPreviewRow>[] = [
-        { header: 'Employee', cell: (r) => <span className="font-medium">{r.employee_name || r.employee || '—'}</span> },
-        { header: 'Gross', className: 'text-right', headerClassName: 'text-right', cell: (r) => formatMoney(r.gross_pay) },
-        ...(toggles.paye ? [{ header: 'PAYE', className: 'text-right', headerClassName: 'text-right', cell: (r: PayrollPreviewRow) => formatMoney(r.paye) }] : []),
-        ...(toggles.nssf ? [{ header: 'NSSF', className: 'text-right', headerClassName: 'text-right', cell: (r: PayrollPreviewRow) => formatMoney(r.nssf) }] : []),
-        ...(toggles.shif ? [{ header: 'SHIF', className: 'text-right', headerClassName: 'text-right', cell: (r: PayrollPreviewRow) => formatMoney(r.shif) }] : []),
-        ...(toggles.housingLevy
-            ? [
-                  {
-                      header: 'Housing',
-                      className: 'text-right',
-                      headerClassName: 'text-right',
-                      cell: (r: PayrollPreviewRow) => formatMoney(r.housing_levy)
-                  }
-              ]
-            : []),
-        // Earnings and deductions assigned per employee (SACCO, HELB...). Shown when any apply; a
-        // deduction larger than the net pay left is capped and the shortfall named.
-        ...(rows.some((r) => num(r.other_deductions) > 0 || num(r.deduction_shortfall) > 0)
-            ? [
-                  {
-                      header: 'Other Deductions',
-                      className: 'text-right',
-                      headerClassName: 'text-right',
-                      cell: (r: PayrollPreviewRow) => (
-                          <span>
-                              {formatMoney(r.other_deductions)}
-                              {num(r.deduction_shortfall) > 0 && <span className="block text-xs text-destructive">{formatMoney(r.deduction_shortfall)} not deducted</span>}
-                          </span>
-                      )
-                  }
-              ]
-            : []),
         {
-            header: 'Net Pay',
-            className: 'text-right font-semibold',
-            headerClassName: 'text-right',
-            cell: (r) => formatMoney(r.net_pay)
-        }
+            header: 'Employee',
+            className: 'sticky left-0 z-10 bg-card',
+            headerClassName: 'sticky left-0 z-10 bg-card',
+            cell: (r) => (
+                <span className="block min-w-32">
+                    <span className="font-medium">{nameOf(r)}</span>
+                    {r.employee_number && <span className="block text-xs text-muted-foreground">{r.employee_number}</span>}
+                </span>
+            ),
+            total: 'Total'
+        },
+        ...(mixed
+            ? [{ header: 'Paid as', cell: (r: PayrollPreviewRow) => <Badge variant={r.pay_type === 'staff' ? 'secondary' : 'outline'}>{PAY_TYPE_LABEL[r.pay_type ?? 'staff']}</Badge> }]
+            : []),
+        ...items('earnings'),
+        { header: 'Gross pay', ...right, className: `${right.className} font-semibold`, cell: (r) => formatMoney(r.gross_pay), total: formatMoney(sum(rows, 'gross_pay')) },
+        ...items('deductions'),
+        {
+            header: 'Total deductions',
+            ...right,
+            className: `${right.className} font-semibold`,
+            cell: (r) => (
+                <span>
+                    {formatMoney(r.total_deductions)}
+                    {num(r.deduction_shortfall) > 0 && <span className="block text-xs font-normal text-destructive">{formatMoney(r.deduction_shortfall)} not deducted</span>}
+                    {num(r.recovery_deferred) > 0 && <span className="block text-xs font-normal text-amber-600 dark:text-amber-400">{formatMoney(r.recovery_deferred)} moves to a later month</span>}
+                </span>
+            ),
+            total: formatMoney(sum(rows, 'total_deductions'))
+        },
+        ...items('claims'),
+        {
+            header: 'Net pay',
+            ...right,
+            className: `${right.className} font-bold`,
+            cell: (r) => (
+                <span>
+                    {formatMoney(r.net_pay)}
+                    {r.cap_exceeded && <span className="block text-xs font-normal text-destructive">Deductions above the limit</span>}
+                </span>
+            ),
+            total: formatMoney(sum(rows, 'net_pay'))
+        },
+        ...(showOthers ? items('others') : [])
     ];
+
+    const sheet = (): PrintSheet => {
+        const amounts = (group: PayGroup): PrintColumn<PayrollPreviewRow>[] => payColumns(rows, group).map((name) => ({ header: name, text: (r) => columnTotal([r], group, name).toFixed(2), number: true }));
+        const money = (header: string, key: 'gross_pay' | 'total_deductions' | 'net_pay'): PrintColumn<PayrollPreviewRow> => ({ header, text: (r) => num(r[key]).toFixed(2), number: true });
+        const print: PrintColumn<PayrollPreviewRow>[] = [
+            { header: 'Employee', text: nameOf, width: 1.8 },
+            ...amounts('earnings'),
+            money('Gross pay', 'gross_pay'),
+            ...amounts('deductions'),
+            money('Total deductions', 'total_deductions'),
+            ...amounts('claims'),
+            money('Net pay', 'net_pay'),
+            ...(showOthers ? amounts('others') : [])
+        ];
+        const total = print.map((c, i) => (i === 0 ? 'Total' : (rows.reduce((all, r) => all + Math.round(num(c.text(r)) * 100), 0) / 100).toFixed(2)));
+        return { title, meta: [...outletFact(), ['Employees', String(rows.length)]], tables: [{ ...printTable(print, rows), total }] };
+    };
 
     return (
         <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
-                <SummaryCard label="Total Gross" value={formatMoney(totals.gross)} />
-                <SummaryCard label="Total Deductions" value={formatMoney(totals.deductions)} />
-                <SummaryCard label="Total Net Pay" value={formatMoney(totals.net)} emphasize />
+            <div className="grid gap-3 sm:grid-cols-4">
+                <SummaryCard label="Employees" value={String(rows.length)} />
+                <SummaryCard label="Total Gross" value={formatMoney(sum(rows, 'gross_pay'))} />
+                <SummaryCard label="Total Deductions" value={formatMoney(sum(rows, 'total_deductions'))} />
+                <SummaryCard label="Total Net Pay" value={formatMoney(sum(rows, 'net_pay'))} emphasize />
             </div>
             <Card>
+                {rows.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
+                        {hasOthers ? (
+                            <div className="flex items-center gap-2">
+                                <Switch id="preview-others" checked={showOthers} onChange={setShowOthers} />
+                                <label htmlFor="preview-others" className="text-sm text-muted-foreground">
+                                    Show tax relief, benefits in kind and what the company pays on top
+                                </label>
+                            </div>
+                        ) : (
+                            <span />
+                        )}
+                        <PrintMenu sheet={sheet} />
+                    </div>
+                )}
                 <DataTable
+                    ariaLabel="Pay by employee and item"
                     columns={columns}
                     rows={rows}
-                    rowKey={(r) => String(r.employee ?? r.employee_name ?? Math.random())}
+                    rowKey={(r) => String(r.employee_id ?? r.employee ?? r.employee_name)}
                     isLoading={isLoading}
                     error={error}
-                    emptyTitle="No employees to preview"
-                    emptyDescription="No eligible employees for the selected period and type."
+                    emptyTitle="Nobody to pay yet"
+                    emptyDescription="No employee with complete pay details for this period and selection."
                 />
             </Card>
         </div>

@@ -21,6 +21,7 @@ import {
     type DeductionLimitsDoc,
     type LevyRule,
     perDiemPolicyApi,
+    type LoanInput,
     type LoanType,
     type PerDiemPolicy,
     type Formula,
@@ -85,6 +86,17 @@ export const useLoans = loans.useList;
 export const useSaveLoan = loans.useSave;
 export const useDeleteLoan = loans.useRemove;
 
+/** The installment and interest of the terms on the form; null while something is missing. */
+export function useLoanSchedule(terms: LoanInput | null) {
+    return useQuery({
+        queryKey: ['pay-loan-schedule', terms],
+        queryFn: () => loansApi.schedule(terms as LoanInput),
+        enabled: !!terms,
+        placeholderData: (previous) => previous,
+        retry: false
+    });
+}
+
 /** Payroll recoveries of one employee loan. */
 export function useLoanRecoveries(id: string | null) {
     return useQuery({
@@ -117,7 +129,7 @@ export function useFormula(id: string | null) {
 export function useSaveFormulaDetail() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, data }: { id?: string; data: Partial<Formula> }) => (id && id !== 'new' ? formulasApi.update(id, data) : formulasApi.create(data)),
+        mutationFn: ({ id, data, forAll }: { id?: string; data: Partial<Formula>; forAll?: boolean }) => (id && id !== 'new' ? formulasApi.update(id, data, forAll) : formulasApi.create(data)),
         onSuccess: (_r, v) => {
             qc.invalidateQueries({ queryKey: ['pay-formulas'] });
             qc.invalidateQueries({ queryKey: ['pay-formula', v.id] });
@@ -237,23 +249,6 @@ export function generalHrSingleton(data: unknown): GeneralHrSettings | undefined
     return (data as GeneralHrSettings) || undefined;
 }
 
-/**
- * Tenant statutory deduction toggles (Settings → Payroll → Statutory). Missing settings or
- * a still-loading query read as all-enabled — the engine's default — so nothing is hidden
- * prematurely.
- */
-export function useStatutoryToggles() {
-    const { data } = useGeneralHrSettings();
-    const s = generalHrSingleton(data);
-    return {
-        paye: s?.paye_enabled !== false,
-        nssf: s?.nssf_enabled !== false,
-        shif: s?.shif_enabled !== false,
-        housingLevy: s?.housing_levy_enabled !== false,
-        nita: s?.nita_enabled !== false
-    };
-}
-
 export function useSaveGeneralHrSettings() {
     const qc = useQueryClient();
     return useMutation({
@@ -342,7 +337,7 @@ export function useSaveEmployeeComponent(employeeId: number | string) {
         onSuccess: (_r, v) => {
             qc.invalidateQueries({ queryKey: ['employee-components', employeeId] });
             qc.invalidateQueries({ queryKey: ['payroll', 'pay-summary', employeeId] });
-            toast.success(v.id ? 'Assignment updated' : 'Assigned to the employee');
+            toast.success(v.data.is_active === false ? 'Saved. Payroll leaves this item out for this person' : v.id ? 'Pay item updated' : 'Pay item saved for this person');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to save the assignment'))
     });
@@ -355,9 +350,9 @@ export function useDeleteEmployeeComponent(employeeId: number | string) {
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['employee-components', employeeId] });
             qc.invalidateQueries({ queryKey: ['payroll', 'pay-summary', employeeId] });
-            toast.success('Assignment removed');
+            toast.success('Saved. Payroll follows this from the next run');
         },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to remove the assignment'))
+        onError: (e) => toast.error(extractApiError(e, 'Failed to remove the pay item'))
     });
 }
 

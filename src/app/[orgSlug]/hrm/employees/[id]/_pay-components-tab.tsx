@@ -2,7 +2,7 @@
 
 import { DataTable, type DataTableColumn } from '@bengo-hub/shared-ui-lib/data-table';
 import { formatCurrency } from '@bengo-hub/shared-ui-lib/format';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RotateCcw, Trash2, UserMinus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -43,6 +43,7 @@ const EMPTY: FormState = {
 
 /** How an assignment's value reads in the list: "KES 5,000.00" or "10% of basic". */
 function valueText(a: EmployeeComponent): string {
+    if (a.statutory) return 'Worked out by payroll';
     if (a.calculation === 'percentage') {
         return `${Number(a.percentage)}% of ${a.percent_of === 'gross' ? 'gross' : 'basic'} pay`;
     }
@@ -57,9 +58,10 @@ function monthsText(a: EmployeeComponent): string {
 }
 
 /**
- * Earnings and deductions given to this employee from the components the organisation has
- * switched on (Settings, Payroll). Payroll runs apply them each month in their date range; a
- * component the organisation switches off stops applying even if it is still listed here.
+ * What payroll adds to and takes off this employee's pay: the items everybody in the company gets, and
+ * the ones given to this person from the components switched on in Settings, Payroll. A person can be
+ * left out of an item for everybody, or get another amount; that row then stands in for the company's
+ * rule until it is removed. A component the company switches off stops applying even if it is listed.
  */
 export function PayComponentsTab({ employeeId }: { employeeId: string }) {
     const params = useParams();
@@ -124,7 +126,12 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
         }));
     };
 
-    const canSave = !!form.component_id && (form.calculation === 'amount' ? Number(form.amount) > 0 : Number(form.percentage) > 0) && (!referenceRequired || form.reference.trim() !== '');
+    // A row in place of the company's rule may leave the value out: payroll then keeps the company's value.
+    const standsIn = !!editing?.company_wide || !!editing?.exception;
+    const hasValue = Number(form.calculation === 'amount' ? form.amount : form.percentage) > 0;
+    const canSave = !!form.component_id && (standsIn || (hasValue && (!referenceRequired || form.reference.trim() !== '')));
+
+    const leaveOut = (a: EmployeeComponent) => save.mutate({ data: { component_id: a.component_id, is_active: false } });
 
     const onSubmit = () => {
         const payload: EmployeeComponentInput = {
@@ -134,10 +141,10 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
             end_month: form.end_month,
             is_active: form.is_active
         };
-        if (form.calculation === 'percentage' && !isBenefit) {
+        if (hasValue && form.calculation === 'percentage' && !isBenefit) {
             payload.percentage = form.percentage;
             payload.percent_of = form.percent_of;
-        } else {
+        } else if (hasValue) {
             payload.amount = form.amount;
         }
         save.mutate({ id: editing?.id, data: payload }, { onSuccess: () => setDialogOpen(false) });
@@ -152,7 +159,9 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{a.title}</span>
                     {!a.component_active && <Badge variant="warning">Switched off for the organisation</Badge>}
-                    {!a.is_active && <Badge variant="secondary">Paused</Badge>}
+                    {a.company_wide && <Badge variant="outline">Everyone</Badge>}
+                    {a.exception && a.is_active && <Badge variant="outline">Own rule</Badge>}
+                    {!a.is_active && <Badge variant="secondary">{a.exception ? 'Left out' : 'Paused'}</Badge>}
                 </div>
             )
         },
@@ -180,12 +189,20 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
             render: (a) => (
                 <PermissionGate permission="hrm.payroll.manage">
                     <div className="flex justify-end gap-1">
-                        <IconButton label="Edit assignment" onClick={() => openEdit(a)}>
-                            <Pencil className="size-4" />
-                        </IconButton>
-                        <IconButton label="Remove assignment" onClick={() => setToDelete(a)}>
-                            <Trash2 className="size-4 text-destructive" />
-                        </IconButton>
+                        {!a.statutory && (
+                            <IconButton label={a.company_wide ? `Change ${a.title} for this person` : `Edit ${a.title}`} onClick={() => openEdit(a)}>
+                                <Pencil className="size-4" />
+                            </IconButton>
+                        )}
+                        {a.company_wide ? (
+                            <IconButton label={`Leave this person out of ${a.title}`} disabled={save.isPending} onClick={() => leaveOut(a)}>
+                                <UserMinus className="size-4" />
+                            </IconButton>
+                        ) : (
+                            <IconButton label={a.exception ? `Back to the company's rule for ${a.title}` : `Remove ${a.title}`} onClick={() => setToDelete(a)}>
+                                {a.exception ? <RotateCcw className="size-4" /> : <Trash2 className="size-4 text-destructive" />}
+                            </IconButton>
+                        )}
                     </div>
                 </PermissionGate>
             )
@@ -215,7 +232,7 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
             <DataTable
                 columns={columns}
                 rows={rows}
-                rowKey={(a) => a.id}
+                rowKey={(a) => a.id ?? a.component_id ?? a.title}
                 loading={isLoading}
                 error={!!error}
                 onRetry={refetch}
@@ -229,7 +246,8 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
             <Dialog
                 open={dialogOpen}
                 onClose={() => setDialogOpen(false)}
-                title={editing ? `Edit ${editing.title}` : 'Assign an earning or deduction'}
+                title={editing ? `${editing.company_wide ? 'Change' : 'Edit'} ${editing.title}` : 'Assign an earning or deduction'}
+                description={standsIn ? 'Everybody in the company gets this item. What you save here applies to this person only.' : undefined}
                 footer={
                     <>
                         <Button variant="outline" size="sm" onClick={() => setDialogOpen(false)} disabled={save.isPending}>
@@ -246,6 +264,7 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
                         <Combobox
                             id="pay-component"
                             value={form.component_id}
+                            valueLabel={editing?.title}
                             onChange={pickComponent}
                             options={options}
                             placeholder="Choose a switched-on component"
@@ -300,12 +319,17 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
 
             <ConfirmDialog
                 open={!!toDelete}
-                title={`Remove ${toDelete?.title ?? 'this assignment'}?`}
-                description="Payroll stops applying it from the next run. Payslips already generated keep their lines."
-                destructive
+                title={toDelete?.exception ? `Use the company's rule for ${toDelete.title}?` : `Remove ${toDelete?.title ?? 'this item'}?`}
+                description={
+                    toDelete?.exception
+                        ? 'From the next run this person gets the item like everybody else in the company.'
+                        : 'Payroll stops applying it from the next run. Payslips already generated keep their lines.'
+                }
+                confirmLabel={toDelete?.exception ? "Use the company's rule" : 'Remove'}
+                destructive={!toDelete?.exception}
                 loading={del.isPending}
                 onCancel={() => setToDelete(null)}
-                onConfirm={() => toDelete && del.mutate(toDelete.id, { onSuccess: () => setToDelete(null) })}
+                onConfirm={() => toDelete?.id && del.mutate(toDelete.id, { onSuccess: () => setToDelete(null) })}
             />
         </Card>
     );

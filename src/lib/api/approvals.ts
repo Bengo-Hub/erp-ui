@@ -6,7 +6,7 @@
  * "edit" recreates the workflow). Decisions on requests live under `/approvals/requests`.
  */
 import { apiClient } from "@/lib/api/client";
-import type { Paginated } from "@/lib/api/drf";
+import type { ListParams, Paginated } from "@/lib/api/drf";
 
 // Modules the ERP approval engine governs (mirrors approvalModules in the ent schema).
 export const APPROVAL_MODULES = [
@@ -80,6 +80,58 @@ export const erpApprovalsApi = {
   setActive: (id: string, isActive: boolean) =>
     apiClient.patch<ApprovalWorkflow>(`${BASE}/${id}/active`, { is_active: isActive }),
   remove: (id: string) => apiClient.delete<void>(`${BASE}/${id}`),
+};
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export interface ApprovalStep {
+  sequence: number;
+  name: string;
+  /** The person named; empty when anybody with the role may decide. */
+  approver: string;
+  approver_role?: string;
+  status: string;
+  decided_by: string;
+  decided_at?: string;
+  comment: string;
+}
+
+/** Something waiting for (or through) approval, as the signed-in person sees it. */
+export interface ApprovalRequest {
+  id: string;
+  module: string;
+  object_id: string;
+  object_reference: string;
+  status: ApprovalStatus;
+  submitted_by: string;
+  employee: string;
+  waiting_for: string;
+  /** Whether the signed-in person may decide it now. */
+  can_decide: boolean;
+  /** Where the thing itself is, relative to the company, e.g. "/payroll/process?month=2026-12". */
+  page?: string;
+  created_at: string;
+  decided_at?: string;
+  steps: ApprovalStep[];
+}
+
+export const approvalRequestsApi = {
+  list: (params?: ListParams) => apiClient.get<Paginated<ApprovalRequest>>("/approvals/requests", params),
+  get: (id: string) => apiClient.get<ApprovalRequest>(`/approvals/requests/${id}`),
+};
+
+/** Who approves payroll. Only the person named decides a run. */
+export interface PayrollApprover {
+  employee_id?: string | null;
+  employee_name?: string;
+  /** Name of a longer approval chain that decides instead of one person; empty when there is none. */
+  chain?: string;
+  has_email?: boolean;
+}
+
+export const payrollApproverApi = {
+  get: () => apiClient.get<PayrollApprover>("/hrm/payroll/approver"),
+  save: (employeeId: string) => apiClient.put<PayrollApprover>("/hrm/payroll/approver", { employee_id: employeeId }),
 };
 
 /** Reads the steps off a workflow regardless of serialization shape. */

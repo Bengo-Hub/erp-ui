@@ -102,7 +102,6 @@ export default function FormulasPage() {
     const customise = useCustomiseFormula();
     const revert = useRevertFormula();
     const del = useDeleteFormula();
-    const { isPlatformOwner } = useAppPermissions();
     const rows = normalizeList<Formula>(data).results;
 
     const editHref = (id: string | number) => `/${params.orgSlug}/settings/payroll/formulas/${id}`;
@@ -131,8 +130,8 @@ export default function FormulasPage() {
                 const platformRow = f.source === 'platform';
                 return (
                     <div className="flex items-center justify-end gap-1">
-                        <IconButton label={platformRow && !isPlatformOwner ? 'View bands' : 'Edit bands'} onClick={() => router.push(editHref(f.id))}>
-                            {platformRow && !isPlatformOwner ? <Eye className="size-4" /> : <SlidersHorizontal className="size-4" />}
+                        <IconButton label={platformRow ? 'View bands' : 'Edit bands'} onClick={() => router.push(editHref(f.id))}>
+                            {platformRow ? <Eye className="size-4" /> : <SlidersHorizontal className="size-4" />}
                         </IconButton>
                         {platformRow && f.is_current && (
                             <PermissionGate permission={MANAGE}>

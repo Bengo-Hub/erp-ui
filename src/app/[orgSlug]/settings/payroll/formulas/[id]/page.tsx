@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { Plus, Trash2 } from 'lucide-react';
@@ -59,9 +59,11 @@ export default function FormulaEditorPage() {
     const save = useSaveFormulaDetail();
     const customise = useCustomiseFormula();
     const { isPlatformOwner } = useAppPermissions();
-    // Platform formulas are inherited: read-only here unless the platform owner is editing them.
+    // Platform formulas are inherited: read-only here until the platform owner says the change is meant
+    // for every company. For one company, its own copy is changed instead.
     const isPlatformRow = !isNew && (data as Formula | undefined)?.source === 'platform';
-    const readOnly = isPlatformRow && !isPlatformOwner;
+    const [forAll, setForAll] = useState(false);
+    const readOnly = isPlatformRow && !forAll;
 
     const { register, control, handleSubmit, reset, watch } = useForm<FormValues>({
         defaultValues: { kind: 'income:primary', is_current: true, progressive: true, items: [EMPTY_BAND] }
@@ -123,7 +125,7 @@ export default function FormulaEditorPage() {
             // Least monthly employee contribution (SHIF: 300). Left blank, the recorded one is kept.
             minimum_contribution: isShif ? v.minimum_contribution || undefined : undefined
         };
-        save.mutate({ id: isNew ? undefined : id, data: payload }, { onSuccess: () => router.push(`/${params.orgSlug}/settings/payroll/formulas`) });
+        save.mutate({ id: isNew ? undefined : id, data: payload, forAll: isPlatformRow }, { onSuccess: () => router.push(`/${params.orgSlug}/settings/payroll/formulas`) });
     };
 
     if (!isNew && isLoading) return <LoadingState />;
@@ -242,6 +244,11 @@ export default function FormulaEditorPage() {
                 <Button type="button" variant="outline" onClick={() => router.back()}>
                     {readOnly ? 'Back' : 'Cancel'}
                 </Button>
+                {readOnly && isPlatformOwner && (
+                    <Button type="button" variant="outline" onClick={() => setForAll(true)}>
+                        Edit for all companies
+                    </Button>
+                )}
                 {readOnly && (
                     <PermissionGate permission={['hrm.payroll.manage', 'change_payrollcomponents']}>
                         <Button
@@ -260,7 +267,7 @@ export default function FormulaEditorPage() {
                 {!readOnly && (
                     <PermissionGate permission={['hrm.payroll.manage', 'change_payrollcomponents']} fallback={<p className="text-sm text-muted-foreground">You can&apos;t edit formulas.</p>}>
                         <Button type="submit" disabled={save.isPending}>
-                            {save.isPending ? 'Saving…' : 'Save Formula'}
+                            {save.isPending ? 'Saving…' : isPlatformRow ? 'Save for all companies' : 'Save Formula'}
                         </Button>
                     </PermissionGate>
                 )}

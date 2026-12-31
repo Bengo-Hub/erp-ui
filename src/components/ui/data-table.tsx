@@ -16,6 +16,8 @@ export interface Column<T> {
   className?: string;
   /** Optional header class. */
   headerClassName?: string;
+  /** What the column comes to. The table gets a last row with totals when any column has one. */
+  total?: ReactNode;
 }
 
 export interface DataTableProps<T> {
@@ -54,8 +56,12 @@ export function DataTable<T>({
       <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
     );
 
+  // A named table that scrolls sideways can be reached and scrolled with the keyboard (WCAG 2.1.1).
   return (
-    <div className="overflow-x-auto">
+    <div
+      className="overflow-x-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+      {...(ariaLabel && { role: "region", "aria-label": ariaLabel, tabIndex: 0 })}
+    >
       <table className="w-full border-collapse text-sm" aria-label={ariaLabel}>
         <thead>
           <tr className="border-b border-border bg-accent/5 text-left">
@@ -103,6 +109,17 @@ export function DataTable<T>({
             </tr>
           ))}
         </tbody>
+        {columns.some((col) => col.total !== undefined) && (
+          <tfoot>
+            <tr className="border-t border-border bg-accent/5 font-semibold">
+              {columns.map((col, i) => (
+                <td key={i} className={cn("px-4 py-3 text-foreground", col.className)}>
+                  {col.total}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

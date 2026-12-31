@@ -7,6 +7,7 @@ import { PermissionGate } from '@/components/auth/permission-gate';
 import { ApproveSignatureDialog } from '@/components/signature/approve-signature-dialog';
 import { Badge, Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useApprovalRequest } from '@/hooks/use-approvals';
 import { disburseStop, useDecidePayrollRun, useDisbursePayroll, usePayrollRunStatus, useReversePayroll, useSubmitPayrollApproval } from '@/hooks/use-payroll';
 import { type RunTarget } from '@/lib/api/payroll';
 
@@ -54,6 +55,8 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
     const disburse = useDisbursePayroll();
     const reverse = useReversePayroll();
     const [pending, setPending] = useState<Action | null>(null);
+    // Who decides, and whether that is the person looking: a named approver needs no permission.
+    const request = useApprovalRequest(st?.approval_request_status === 'pending' ? st.approval_request_id : null);
 
     if (isLoading || !st) return <p className="text-sm text-muted-foreground">Loading the run…</p>;
     if (st.payslips === 0) {
@@ -61,6 +64,7 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
     }
 
     const awaitingDecision = st.approval_request_status === 'pending' && st.pending > 0 && !!st.approval_request_id;
+    const waitingFor = request.data?.waiting_for;
     const busy = submit.isPending || decide.isPending || disburse.isPending || reverse.isPending;
     // Why Treasury refused the last disbursement, kept on screen until the next attempt.
     const stop = disburseStop(disburse.data);
@@ -108,7 +112,11 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
                         </Badge>
                     ))}
             </div>
-            {awaitingDecision && <p className="text-center text-sm text-muted-foreground">This run is waiting for approval. Approvers decide it here or under Approvals.</p>}
+            {awaitingDecision && (
+                <p className="text-center text-sm text-muted-foreground">
+                    {request.data?.can_decide ? 'This run is waiting for your approval.' : `This run is waiting for approval${waitingFor ? ` by ${waitingFor}` : ''}. They were notified and decide it here or under Approvals.`}
+                </p>
+            )}
             <div className="flex flex-wrap justify-center gap-2">
                 {st.can_submit && (
                     <PermissionGate permission={['hrm.payroll.process']}>
@@ -117,15 +125,15 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
                         </Button>
                     </PermissionGate>
                 )}
-                {awaitingDecision && (
-                    <PermissionGate permission={['approvals.decide']}>
+                {awaitingDecision && request.data?.can_decide && (
+                    <>
                         <Button onClick={() => setPending('approve')} disabled={busy}>
                             <CheckCircle2 className="mr-1.5 size-4" /> Approve
                         </Button>
                         <Button variant="outline" onClick={() => setPending('reject')} disabled={busy}>
                             <XCircle className="mr-1.5 size-4" /> Reject
                         </Button>
-                    </PermissionGate>
+                    </>
                 )}
                 {st.can_disburse && (
                     <PermissionGate permission={['hrm.payroll.disburse']}>

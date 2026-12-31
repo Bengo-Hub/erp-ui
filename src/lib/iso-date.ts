@@ -30,6 +30,12 @@ export function monthStartOf(iso: string): string {
     return `${iso.slice(0, 7)}-01`;
 }
 
+/** The last day of the month a day (or a YYYY-MM month) is in. */
+export function monthEndOf(iso: string): string {
+    const [year, month] = iso.split('-').map(Number);
+    return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
 /** A day written out, e.g. "Mon 28 Dec". */
 export function dayLabel(iso: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }): string {
     return new Date(toUtc(iso)).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });

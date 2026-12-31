@@ -1,7 +1,7 @@
 "use client";
 
 import { Banknote, Calculator, Send } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -21,11 +21,14 @@ import {
   usePayrollRunProgress,
   useProcessPayroll,
 } from "@/hooks/use-payroll";
-import { type PayrollPreviewRow, type PayrollProcessPayload, type PayrollRunJob } from "@/lib/api/payroll";
+import { type PayrollPreview, type PayrollProcessPayload, type PayrollRunJob } from "@/lib/api/payroll";
+import { isoDay } from "@/lib/date-range";
 import { EMPLOYMENT_TYPES } from "@/lib/hrm";
+import { dayLabel, monthEndOf, monthStartOf } from "@/lib/iso-date";
 import { useOutletFilterStore } from "@/store/outlet-filter";
 
 import { PayrollRunActions } from "../_run-actions";
+import { PreviewIssues } from "./_preview-issues";
 import { PreviewTable } from "./_preview-table";
 
 const STEPS = ["Period", "Preview", "Run", "Approve & Disburse"];
@@ -64,37 +67,54 @@ function RunProgress({ run }: { run: PayrollRunJob | null }) {
   );
 }
 
-function unwrapPreview(res: unknown): PayrollPreviewRow[] {
-  if (Array.isArray(res)) return res as PayrollPreviewRow[];
-  const r = res as { results?: PayrollPreviewRow[]; data?: PayrollPreviewRow[] };
-  return r?.results ?? r?.data ?? [];
+/** "3 left out: Ann, Ben, Carl." for the confirmation, or nothing. */
+function leftOutText(names: string[]): string {
+  if (!names.length) return "";
+  const more = names.length > 5 ? ` and ${names.length - 5} more` : "";
+  return ` ${names.length} left out: ${names.slice(0, 5).join(", ")}${more}.`;
 }
 
+/**
+ * The one payroll run of a month: staff, casuals and consultants together, or a part of them
+ * through the filters. The address may name the month and the group: `?month=2026-12&type=casual`.
+ */
 export default function ProcessPayrollPage() {
   const params = useParams();
+  const address = useSearchParams();
   const orgSlug = params?.orgSlug as string;
   const selectedOutlet = useOutletFilterStore((s) => s.selectedOutlet);
 
   const [step, setStep] = useState(0);
-  const [employmentType, setEmploymentType] = useState("permanent");
+  const [month] = useState(() => {
+    const asked = address.get("month") ?? "";
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : isoDay().slice(0, 7);
+  });
+  const [employmentType, setEmploymentType] = useState(() => {
+    const asked = address.get("type") ?? "";
+    return EMPLOYMENT_TYPES.some((t) => t.value === asked) ? asked : "";
+  });
   const [departmentId, setDepartmentId] = useState("");
   const [projectId, setProjectId] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [fromDate, setFromDate] = useState(() => monthStartOf(month));
+  const [toDate, setToDate] = useState(() => monthEndOf(month));
   const departments = useDepartmentOptions();
   const projects = useProjectOptions();
-  const [preview, setPreview] = useState<PayrollPreviewRow[]>([]);
+  const [preview, setPreview] = useState<PayrollPreview>({});
   const [confirmRun, setConfirmRun] = useState(false);
+
+  const rows = preview.results ?? preview.data ?? [];
+  const issues = preview.issues ?? [];
+  const leftOut = leftOutText([...new Set(issues.filter((i) => i.level === "left_out").map((i) => i.employee_name))]);
 
   const previewMut = usePayrollPreview();
   const processMut = useProcessPayroll();
 
   const payload: PayrollProcessPayload = useMemo(
     () => ({
-      employment_type: employmentType,
+      employment_type: employmentType || undefined,
       from_date: fromDate || undefined,
       to_date: toDate || undefined,
-      payment_period: fromDate && toDate ? `${fromDate} – ${toDate}` : undefined,
+      payment_period: fromDate ? fromDate.slice(0, 7) : undefined,
       outlet_id: selectedOutlet?.id || undefined,
       department_id: departmentId || undefined,
       project_id: projectId || undefined,
@@ -109,7 +129,7 @@ export default function ProcessPayrollPage() {
     }
     previewMut.mutate(payload, {
       onSuccess: (res) => {
-        setPreview(unwrapPreview(res));
+        setPreview(res);
         setStep(1);
       },
     });
@@ -142,6 +162,12 @@ export default function ProcessPayrollPage() {
       },
     });
 
+  // Back to the period: a finished run is left behind, so the month can be worked out again.
+  const startOver = () => {
+    setRunId(null);
+    setStep(0);
+  };
+
   // The run is one pay month (and the selected outlet, if any).
   const runTarget = fromDate ? { payment_period: fromDate.slice(0, 7), outlet_id: selectedOutlet?.id || undefined } : null;
 
@@ -149,7 +175,7 @@ export default function ProcessPayrollPage() {
     <div className="space-y-4 p-4 sm:p-6">
       <PageHeader
         title="Process Payroll"
-        subtitle="Select a period, preview computations, run, then disburse"
+        subtitle="One run for staff, casuals and consultants: preview, run, get it approved, then pay"
         actions={<OutletFilter tenantSlug={orgSlug} />}
       />
 
@@ -166,8 +192,9 @@ export default function ProcessPayrollPage() {
             <h3 className="text-sm font-bold text-foreground">Pay Period</h3>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
-            <Field label="Employment Type">
-              <Select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
+            <Field label="Who is paid" htmlFor="run-type">
+              <Select id="run-type" value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
+                <option value="">Everyone</option>
                 {EMPLOYMENT_TYPES.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
@@ -193,11 +220,11 @@ export default function ProcessPayrollPage() {
                 placeholder="All projects"
               />
             </Field>
-            <Field label="From Date" required>
-              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            <Field label="From Date" htmlFor="run-from" required>
+              <Input id="run-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
             </Field>
-            <Field label="To Date" required>
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            <Field label="To Date" htmlFor="run-to" required>
+              <Input id="run-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </Field>
             <div className="flex flex-wrap justify-end gap-2 sm:col-span-3">
               <Button
@@ -222,14 +249,25 @@ export default function ProcessPayrollPage() {
 
       {step === 1 && (
         <>
-          <PreviewTable rows={preview} isLoading={previewMut.isPending} error={previewMut.error} />
-          <div className="flex justify-between">
+          <PreviewIssues issues={issues} orgSlug={orgSlug} />
+          <PreviewTable
+            rows={rows}
+            title={`Payroll preview, ${dayLabel(monthStartOf(fromDate), { month: "long", year: "numeric" })}`}
+            isLoading={previewMut.isPending}
+            error={previewMut.error}
+          />
+          <div className="flex flex-wrap justify-between gap-2">
             <Button variant="outline" onClick={() => setStep(0)}>
               Back
             </Button>
-            <Button onClick={() => setStep(2)} disabled={preview.length === 0}>
-              Continue to Run
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={runPreview} disabled={previewMut.isPending}>
+                {previewMut.isPending ? "Computing…" : "Work Out Again"}
+              </Button>
+              <Button onClick={() => setStep(2)} disabled={rows.length === 0}>
+                Continue to Run
+              </Button>
+            </div>
           </div>
         </>
       )}
@@ -264,8 +302,8 @@ export default function ProcessPayrollPage() {
             <div>
               <h3 className="text-base font-bold text-foreground">Ready to run payroll</h3>
               <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                This will generate payslips for {preview.length} employee(s) for the period {fromDate}{" "}
-                to {toDate}. Review the preview before running.
+                This will generate payslips for {rows.length} employee(s) for the period {fromDate} to {toDate}.
+                {leftOut} Review the preview before running.
               </p>
             </div>
             <div className="flex gap-2">
@@ -296,7 +334,7 @@ export default function ProcessPayrollPage() {
               </p>
             </div>
             {runTarget && <PayrollRunActions target={runTarget} />}
-            <Button variant="outline" onClick={() => setStep(0)}>
+            <Button variant="outline" onClick={startOver}>
               Back to Period
             </Button>
           </CardContent>
@@ -307,7 +345,7 @@ export default function ProcessPayrollPage() {
       <ConfirmDialog
         open={confirmRun}
         title="Run payroll for this period?"
-        description={`Payslips will be generated for ${preview.length} employee(s). This is a significant action.`}
+        description={`Payslips will be generated for ${rows.length} employee(s).${leftOut} The month can be corrected and run again until it is posted for payment.`}
         confirmLabel="Run Payroll"
         loading={processMut.isPending}
         onCancel={() => setConfirmRun(false)}

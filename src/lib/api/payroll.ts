@@ -55,9 +55,61 @@ export interface PayrollEmployee {
     [key: string]: unknown;
 }
 
+/** How a person is paid: as staff, as a casual, or as a consultant (withholding tax only). */
+export type PayType = 'staff' | 'casual' | 'consultant';
+
+export const PAY_TYPE_LABEL: Record<PayType, string> = { staff: 'Staff', casual: 'Casual', consultant: 'Consultant' };
+
+/** Something to look at before the run: the person is left out of it, or their pay needs a check. */
+export interface PayrollIssue {
+    employee_id: string;
+    employee_name: string;
+    employee_number?: string;
+    level: 'left_out' | 'check';
+    /** What it is about, such as no_salary, waiting_approval, loan_not_deducted or deduction_limited. */
+    code: string;
+    message: string;
+}
+
+export type PayItemSection =
+    'earning_cash' | 'benefit_noncash' | 'reimbursement' | 'deduction_before_tax' | 'tax' | 'relief' | 'deduction_after_tax' | 'employer_contribution' | 'deduction_shortfall';
+
+/** One line of the pay, as the payslip will show it. */
+export interface PayItem {
+    section: PayItemSection;
+    code: string;
+    /** The table column it belongs to: every salary advance goes under "Salary Advance". */
+    column: string;
+    label: string;
+    amount: string | number;
+}
+
+export interface PayrollPreview {
+    results?: PayrollPreviewRow[];
+    data?: PayrollPreviewRow[];
+    issues?: PayrollIssue[];
+    /** How many people the run leaves out. */
+    left_out?: number;
+}
+
 export interface PayrollPreviewRow {
-    employee?: number;
+    employee?: number | string;
+    employee_id?: string;
     employee_name?: string;
+    employee_number?: string;
+    pay_type?: PayType;
+    employment_type?: string;
+    withholding_tax?: string | number;
+    /** Everything that makes up the pay, in payslip order. */
+    items?: PayItem[];
+    /** Taken off the pay this month. */
+    loans?: string | number;
+    advances?: string | number;
+    losses_damages?: string | number;
+    staff_purchases?: string | number;
+    /** Installments that did not fit in the pay and move to a later month. */
+    recovery_deferred?: string | number;
+    cap_exceeded?: boolean;
     gross_pay?: string | number;
     paye?: string | number;
     nssf?: string | number;
@@ -80,7 +132,9 @@ export interface PayrollProcessPayload {
     department_id?: string;
     region_id?: string;
     project_id?: string;
-    employee_ids?: number[];
+    employee_ids?: (number | string)[];
+    /** Take open salary advances off the pay. On unless switched off. */
+    recover_advances?: boolean;
 }
 
 export interface PayrollRun {
@@ -116,7 +170,7 @@ export const payrollApi = {
     payrollEmployees: (params?: ListParams) => apiClient.get<Paginated<PayrollEmployee> | PayrollEmployee[]>(`${PAY}/payroll/employees/`, params),
 
     // Preview (calculation) before committing
-    preview: (payload: PayrollProcessPayload) => apiClient.post<{ results?: PayrollPreviewRow[]; data?: PayrollPreviewRow[] } | PayrollPreviewRow[]>(`${HRM}/payroll/calculation-preview/`, payload),
+    preview: (payload: PayrollProcessPayload) => apiClient.post<PayrollPreview>(`${HRM}/payroll/calculation-preview/`, payload),
 
     // Run / process payroll: starts a background run and answers at once with it (202), or 409
     // run_in_progress naming the active run.
