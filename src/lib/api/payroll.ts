@@ -352,7 +352,7 @@ export interface ProjectAllocation {
 
 export interface CasualLabor {
     id: number | string;
-    // settlement_mode: direct_payout (casual employee) | reimburse_engager (informal worker).
+    // settlement_mode: direct_payout (an employee, or somebody only named here) | reimburse_engager.
     settlement_mode?: string;
     employee_id?: string;
     employee_name?: string;
@@ -410,7 +410,8 @@ export const CASUAL_WAGE_TYPES = [
     { value: 'hourly_wages', label: 'Hourly Wages' },
     { value: 'overtime_1_5x', label: 'Overtime @1.5x' },
     { value: 'overtime_2x', label: 'Overtime @2x' },
-    { value: 'payment_in_lieu', label: 'Payment in Lieu of Leave' }
+    { value: 'payment_in_lieu', label: 'Payment in Lieu of Leave' },
+    { value: 'lump_sum', label: 'Lump Sum' }
 ] as const;
 
 /** Settlement rails for casual payouts (Salary Payment Option). */

@@ -472,9 +472,9 @@ export function useSaveCasualLabor() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: ({ id, data }: { id?: number | string; data: Partial<CasualLabor> }) => (id ? payrollApi.updateCasualLabor(id, data) : payrollApi.createCasualLabor(data)),
-        onSuccess: (v) => {
+        onSuccess: (_, { id }) => {
             qc.invalidateQueries({ queryKey: [KEY, 'casual-labor'] });
-            toast.success(v.id ? 'Record updated' : 'Record created');
+            toast.success(id ? 'Payment changed' : 'Payment added');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to save record'))
     });

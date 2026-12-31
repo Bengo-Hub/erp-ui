@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Plus, Trash2 } from "lucide-react";
+import { BadgeCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { PermissionGate } from "@/components/auth/permission-gate";
@@ -9,65 +9,28 @@ import { Badge, Button, Card } from "@/components/ui/base";
 import { Combobox } from "@/components/ui/combobox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
-import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/form";
+import { Input, Select } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
-import { useEmployeeOptions } from "@/hooks/use-employee-options";
 import { useProjectOptions } from "@/hooks/use-option-hooks";
-import {
-  useApproveCasualLabor,
-  useCasualLabor,
-  useDeleteCasualLabor,
-  useSaveCasualLabor,
-} from "@/hooks/use-payroll";
+import { useApproveCasualLabor, useCasualLabor, useDeleteCasualLabor } from "@/hooks/use-payroll";
 import { normalizeList } from "@/lib/api/drf";
-import { CASUAL_PAYMENT_OPTIONS, CASUAL_WAGE_TYPES, type CasualLabor } from "@/lib/api/payroll";
+import { CASUAL_WAGE_TYPES, type CasualLabor } from "@/lib/api/payroll";
+import { canChangeCasual } from "@/lib/casual-payment";
 import { formatMoney } from "@/lib/utils";
 
-type Form = {
-  settlement_mode: string;
-  employee_id: string;
-  worker_name: string;
-  engaged_by_employee_id: string;
-  wage_type: string;
-  quantity: string;
-  rate: string;
-  payment_option: string;
-  payroll_month: string;
-  payment_date: string;
-  project_id: string;
-  task_description: string;
-};
+import { CasualPaymentDialog } from "./_casual-dialog";
 
-const emptyForm: Form = {
-  settlement_mode: "direct_payout",
-  employee_id: "",
-  worker_name: "",
-  engaged_by_employee_id: "",
-  wage_type: "daily_wages",
-  quantity: "1",
-  rate: "",
-  payment_option: "",
-  payroll_month: "",
-  project_id: "",
-  payment_date: "",
-  task_description: "",
-};
-
-const wageTypeLabel = (v?: string) =>
-  CASUAL_WAGE_TYPES.find((t) => t.value === v)?.label ?? (v === "lump_sum" ? "Lump Sum" : v ?? "—");
+const wageTypeLabel = (v?: string) => CASUAL_WAGE_TYPES.find((t) => t.value === v)?.label ?? v ?? "—";
 
 export default function CasualEmployeesPage() {
   const [month, setMonth] = useState("");
   const [wageType, setWageType] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
   const [search, setSearch] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [form, setForm] = useState<Form>(emptyForm);
+  const [editing, setEditing] = useState<CasualLabor | "new" | null>(null);
   const [deleteId, setDeleteId] = useState<string | number | null>(null);
 
-  const employees = useEmployeeOptions();
   const projects = useProjectOptions();
 
   const params = useMemo(
@@ -79,7 +42,6 @@ export default function CasualEmployeesPage() {
     [month, wageType, projectFilter],
   );
   const { data, isLoading, error, refetch } = useCasualLabor(params);
-  const save = useSaveCasualLabor();
   const approve = useApproveCasualLabor();
   const del = useDeleteCasualLabor();
 
@@ -89,32 +51,20 @@ export default function CasualEmployeesPage() {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((r) =>
-      `${r.employee_name ?? ""} ${r.worker_name ?? ""} ${r.employee_number ?? ""}`.toLowerCase().includes(q),
+      `${r.employee_name ?? ""} ${r.worker_name ?? ""} ${r.employee_number ?? ""} ${r.task_description ?? ""}`.toLowerCase().includes(q),
     );
   }, [rows, search]);
-
-  const isReimburse = form.settlement_mode === "reimburse_engager";
-  const amountPreview = (parseFloat(form.quantity) || 0) * (parseFloat(form.rate) || 0);
-
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
-
-  const openAdd = () => {
-    setForm(emptyForm);
-    setDialogOpen(true);
-  };
-
-  const submit = () => {
-    save.mutate(
-      { data: { ...form } as Partial<CasualLabor> },
-      { onSuccess: () => setDialogOpen(false) },
-    );
-  };
 
   const columns: Column<CasualLabor>[] = [
     { header: "Staff No.", cell: (c) => c.employee_number || "—" },
     {
       header: "Name",
-      cell: (c) => <span className="font-medium">{c.employee_name || c.worker_name || "—"}</span>,
+      cell: (c) => (
+        <>
+          <span className="font-medium">{c.employee_name || c.worker_name || "—"}</span>
+          {c.task_description && <span className="block text-xs text-muted-foreground">{c.task_description}</span>}
+        </>
+      ),
     },
     { header: "Type", cell: (c) => wageTypeLabel(c.wage_type) },
     { header: "Project", cell: (c) => (c.project_id ? String(c.project_id).slice(0, 8) : "—") },
@@ -143,20 +93,22 @@ export default function CasualEmployeesPage() {
       header: "",
       headerClassName: "text-right",
       className: "text-right",
-      cell: (c) => (
-        <div className="flex items-center justify-end gap-1">
-          {c.status !== "approved" && c.status !== "paid" && (
-            <PermissionGate permission={["hrm.payroll.manage"]}>
-              <Button size="sm" variant="ghost" disabled={approve.isPending} onClick={() => approve.mutate(c.id)} title="Approve — posts the cost to finance">
+      cell: (c) =>
+        canChangeCasual(c) && (
+          <PermissionGate permission={["hrm.payroll.manage"]}>
+            <div className="flex items-center justify-end gap-1">
+              <Button size="sm" variant="ghost" disabled={approve.isPending} onClick={() => approve.mutate(c.id)} title="Approve and send the cost to finance" aria-label="Approve">
                 <BadgeCheck className="size-4 text-green-600" />
               </Button>
-            </PermissionGate>
-          )}
-          <Button size="sm" variant="ghost" onClick={() => setDeleteId(c.id)} title="Delete">
-            <Trash2 className="size-4 text-destructive" />
-          </Button>
-        </div>
-      ),
+              <Button size="sm" variant="ghost" onClick={() => setEditing(c)} title="Edit" aria-label="Edit">
+                <Pencil className="size-4" />
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDeleteId(c.id)} title="Delete" aria-label="Delete">
+                <Trash2 className="size-4 text-destructive" />
+              </Button>
+            </div>
+          </PermissionGate>
+        ),
     },
   ];
 
@@ -174,7 +126,7 @@ export default function CasualEmployeesPage() {
             )}
             <BankFileButton source="casual" month={month} size="sm" />
             <PermissionGate permission={["hrm.payroll.manage"]}>
-              <Button size="sm" onClick={openAdd}>
+              <Button size="sm" onClick={() => setEditing("new")}>
                 <Plus className="mr-1.5 size-4" /> Add Casual Payment
               </Button>
             </PermissionGate>
@@ -204,77 +156,11 @@ export default function CasualEmployeesPage() {
           error={error}
           onRetry={refetch}
           emptyTitle="No casual payments"
-          emptyDescription="Add a daily/hourly wage, overtime or payment-in-lieu."
+          emptyDescription="Add a wage, overtime, or a payment for a piece of work."
         />
       </Card>
 
-      <Dialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        title="Add Casual Payment"
-        maxWidth="max-w-2xl"
-        footer={
-          <>
-            <Button variant="outline" size="sm" onClick={() => setDialogOpen(false)} disabled={save.isPending}>Cancel</Button>
-            <Button size="sm" onClick={submit} disabled={save.isPending || amountPreview <= 0}>
-              {save.isPending ? "Saving…" : `Save (${formatMoney(amountPreview)})`}
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Payment To" htmlFor="settlement_mode">
-            <Select id="settlement_mode" value={form.settlement_mode} onChange={(e) => set("settlement_mode", e.target.value)}>
-              <option value="direct_payout">Casual Employee (direct)</option>
-              <option value="reimburse_engager">Informal Worker (reimburse engager)</option>
-            </Select>
-          </Field>
-          {isReimburse ? (
-            <>
-              <Field label="Worker Name" htmlFor="worker_name" required>
-                <Input id="worker_name" value={form.worker_name} onChange={(e) => set("worker_name", e.target.value)} />
-              </Field>
-              <Field label="Engaged By" className="sm:col-span-2">
-                <Combobox value={form.engaged_by_employee_id} onChange={(v) => set("engaged_by_employee_id", v)} options={employees.options} loading={employees.isLoading} placeholder="Select employee" />
-              </Field>
-            </>
-          ) : (
-            <Field label="Casual Employee" required>
-              <Combobox value={form.employee_id} onChange={(v) => set("employee_id", v)} options={employees.options} loading={employees.isLoading} placeholder="Select casual employee" />
-            </Field>
-          )}
-          <Field label="Addition Type" htmlFor="wage_type">
-            <Select id="wage_type" value={form.wage_type} onChange={(e) => set("wage_type", e.target.value)}>
-              {CASUAL_WAGE_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>{t.label}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Quantity (days/hours)" htmlFor="quantity">
-            <Input id="quantity" type="number" step="0.01" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} />
-          </Field>
-          <Field label="Rate" htmlFor="rate" required>
-            <Input id="rate" type="number" step="0.01" value={form.rate} onChange={(e) => set("rate", e.target.value)} />
-          </Field>
-          <Field label="Salary Payment Option" htmlFor="payment_option">
-            <Select id="payment_option" value={form.payment_option} onChange={(e) => set("payment_option", e.target.value)}>
-              <option value="">Select…</option>
-              {CASUAL_PAYMENT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Payroll Month" htmlFor="payroll_month">
-            <Input id="payroll_month" type="month" value={form.payroll_month} onChange={(e) => set("payroll_month", e.target.value)} />
-          </Field>
-          <Field label="Payment Date" htmlFor="payment_date">
-            <Input id="payment_date" type="date" value={form.payment_date} onChange={(e) => set("payment_date", e.target.value)} />
-          </Field>
-          <Field label="Project (optional)" className="sm:col-span-2">
-            <Combobox value={form.project_id} onChange={(v) => set("project_id", v)} options={projects.options} placeholder="Select project" />
-          </Field>
-        </div>
-      </Dialog>
+      {editing && <CasualPaymentDialog payment={editing === "new" ? undefined : editing} month={month} onClose={() => setEditing(null)} />}
 
       <ConfirmDialog
         open={deleteId != null}
