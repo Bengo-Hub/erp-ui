@@ -1,156 +1,145 @@
-"use client";
+'use client';
 
-import { Plus, Trash2 } from "lucide-react";
-import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
 
-import { PermissionGate } from "@/components/auth/permission-gate";
-import { Badge, Button, Card } from "@/components/ui/base";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DataTable, type Column } from "@/components/ui/data-table";
-import { PageHeader } from "@/components/ui/page-header";
-import { IconButton } from "@/components/ui/tooltip";
-import { useApproveClaim, useClaims, useDeleteClaim } from "@/hooks/use-payroll";
-import { normalizeList } from "@/lib/api/drf";
-import { type Claim } from "@/lib/api/payroll";
-import { formatDate, formatMoney } from "@/lib/utils";
+import { Badge, Button } from '@/components/ui/base';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { type Column } from '@/components/ui/data-table';
+import { FilteredTable } from '@/components/ui/filtered-table';
+import { PageHeader } from '@/components/ui/page-header';
+import { IconButton } from '@/components/ui/tooltip';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
+import { useFilters } from '@/hooks/use-filters';
+import { useApproveClaim, useClaims, useDeleteClaim } from '@/hooks/use-payroll';
+import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
+import { payrollApi, type Claim } from '@/lib/api/payroll';
+import { canApproveClaim, canChangeClaim, CLAIM_STATUSES, claimPayment, claimSource, claimStatusLabel, claimTypeLabel } from '@/lib/claim';
+import { type FilterField } from '@/lib/filters';
+import { plainText } from '@/lib/pay-records';
+import { type PrintColumn } from '@/lib/print-sheet';
+import { formatDate, formatMoney } from '@/lib/utils';
 
-const TYPE_LABEL: Record<string, string> = {
-  reimbursement: "Reimbursement",
-  per_diem: "Per Diem",
-  mileage: "Mileage",
-  other: "Other",
-};
+const right = { className: 'text-right', headerClassName: 'text-right' };
+const taxText = (c: Claim) => (c.taxable ? 'Taxable' : 'Not taxed');
+const dayOf = (c: Claim) => formatDate(c.date || c.created_at);
 
-// Claims raised by another service (erp-api POST /hrm/claims/external) name their source.
-const SOURCE_LABEL: Record<string, string> = {
-  logistics: "a logistics trip",
-};
+const PRINT: PrintColumn<Claim>[] = [
+    { header: 'Employee', text: (c) => c.employee_name, width: 1.5 },
+    { header: 'Type', text: (c) => claimTypeLabel(c.claim_type) },
+    { header: 'Description', text: (c) => [plainText(c.description), claimSource(c)].filter(Boolean).join('. '), width: 2 },
+    { header: 'Date', text: dayOf },
+    { header: 'Amount', text: (c) => c.amount, number: true },
+    { header: 'Tax', text: taxText, width: 0.8 },
+    { header: 'Status', text: claimStatusLabel, width: 0.8 }
+];
 
+/** What employees paid for the company and get back, and their mileage and per diem. */
 export default function ClaimsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const orgSlug = params?.orgSlug as string;
-  const { data, isLoading, error, refetch } = useClaims();
-  const del = useDeleteClaim();
-  const approve = useApproveClaim();
-  const [toDelete, setToDelete] = useState<Claim | null>(null);
-  const rows = normalizeList<Claim>(data).results;
+    const router = useRouter();
+    const list = `/${useParams()?.orgSlug as string}/payroll/claims`;
+    const { hasPermission } = useAppPermissions();
+    const canManage = hasPermission('hrm.payroll.manage');
 
-  const columns: Column<Claim>[] = [
-    {
-      header: "Employee",
-      cell: (c) => <span className="font-medium">{c.employee_name || c.employee || "—"}</span>,
-    },
-    {
-      header: "Type",
-      cell: (c) => {
-        const trip = c.source_details;
-        return (
-          <div>
-            <span>{TYPE_LABEL[c.claim_type ?? ""] ?? c.claim_type ?? "Other"}</span>
-            {c.source && (
-              <span className="mt-0.5 block text-xs text-muted-foreground">
-                From {SOURCE_LABEL[c.source] ?? c.source}
-                {trip?.days ? ` · ${trip.days} day${trip.days === 1 ? "" : "s"}` : ""}
-                {trip?.distance_km ? ` · ${trip.distance_km} km` : ""}
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      header: "Amount",
-      className: "text-right",
-      headerClassName: "text-right",
-      cell: (c) => formatMoney(c.amount),
-    },
-    { header: "Date", cell: (c) => formatDate(c.date || c.created_at) },
-    {
-      header: "Taxable",
-      cell: (c) =>
-        c.taxable ? (
-          <Badge variant="warning">Taxable</Badge>
-        ) : (
-          <Badge variant="outline">Non-taxable</Badge>
-        ),
-    },
-    {
-      header: "Status",
-      cell: (c) => {
-        const v = (c.status || "pending").toLowerCase();
-        return (
-          <Badge variant={v.includes("approv") || v === "paid" ? "success" : v.includes("reject") || v.includes("disapprov") ? "error" : "warning"}>
-            {c.status || "Pending"}
-          </Badge>
-        );
-      },
-    },
-    {
-      header: "",
-      headerClassName: "text-right",
-      className: "text-right",
-      cell: (c) => (
-        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          {!c.approved && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={approve.isPending}
-              onClick={() => approve.mutate(c.id)}
-              title="Approve — posts the reimbursement to finance"
-            >
-              Approve
-            </Button>
-          )}
-          <PermissionGate permission="delete_expenseclaims">
-            <IconButton label="Delete claim" onClick={() => setToDelete(c)}>
-              <Trash2 className="size-4 text-destructive" />
-            </IconButton>
-          </PermissionGate>
+    const filters = useFilters({ ...PEOPLE, status: '', from: '', to: '' });
+    const people = usePeopleFields();
+    const fields: FilterField[] = [...people, { kind: 'period', label: 'Date' }, { kind: 'choice', key: 'status', label: 'Status', options: CLAIM_STATUSES }];
+    const query = useClaims(filters.list);
+
+    const [approving, setApproving] = useState<Claim | null>(null);
+    const [deleting, setDeleting] = useState<Claim | null>(null);
+    const approve = useApproveClaim();
+    const remove = useDeleteClaim();
+
+    const columns: Column<Claim>[] = [
+        { header: 'Employee', cell: (c) => <span className="font-medium">{c.employee_name || 'Not on the staff list'}</span> },
+        {
+            header: 'Type',
+            cell: (c) => (
+                <>
+                    {claimTypeLabel(c.claim_type)}
+                    {(c.description || c.source) && <span className="block max-w-md text-xs text-muted-foreground">{[plainText(c.description), claimSource(c)].filter(Boolean).join('. ')}</span>}
+                </>
+            )
+        },
+        { header: 'Date', cell: (c) => <span className="whitespace-nowrap">{dayOf(c)}</span> },
+        { header: 'Amount', className: 'text-right font-semibold', headerClassName: 'text-right', cell: (c) => formatMoney(c.amount) },
+        { header: 'Tax', cell: taxText },
+        { header: 'Status', cell: (c) => <Badge variant={canChangeClaim(c) ? 'warning' : 'success'}>{claimStatusLabel(c)}</Badge> },
+        ...(canManage
+            ? [
+                  {
+                      header: '',
+                      ...right,
+                      cell: (c: Claim) => (
+                          // A click on a button must not open the claim as well.
+                          <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                              {canApproveClaim(c) && (
+                                  <IconButton label="Approve" onClick={() => setApproving(c)}>
+                                      <CheckCircle2 className="size-4 text-green-600" />
+                                  </IconButton>
+                              )}
+                              {canChangeClaim(c) && (
+                                  <IconButton label="Delete claim" onClick={() => setDeleting(c)}>
+                                      <Trash2 className="size-4 text-destructive" />
+                                  </IconButton>
+                              )}
+                          </div>
+                      )
+                  }
+              ]
+            : [])
+    ];
+
+    const about = (c: Claim) => `${formatMoney(c.amount)} for ${c.employee_name || 'an employee who is not on the staff list'}.`;
+
+    return (
+        <div className="space-y-4 p-4 sm:p-6">
+            <PageHeader
+                title="Expense Claims"
+                subtitle="What employees paid for the company and get back, with mileage and per diem."
+                actions={
+                    canManage && (
+                        <Button size="sm" onClick={() => router.push(`${list}/new`)}>
+                            <Plus className="mr-1.5 size-4" /> Add claim
+                        </Button>
+                    )
+                }
+            />
+
+            <FilteredTable
+                filters={filters}
+                fields={fields}
+                noun="claim"
+                query={query}
+                print={{ title: 'Expense claims', columns: PRINT, load: payrollApi.listClaims }}
+                columns={columns}
+                rowKey={(c) => c.id}
+                onRowClick={(c) => router.push(`${list}/${c.id}`)}
+                emptyTitle="No claims"
+                emptyDescription="Add the first claim to pay back what an employee spent."
+            />
+
+            <ConfirmDialog
+                open={!!approving}
+                title="Approve this claim?"
+                description={approving && `${about(approving)} ${claimPayment(approving)} The claim cannot change after this.`}
+                confirmLabel="Approve"
+                loading={approve.isPending}
+                onCancel={() => setApproving(null)}
+                onConfirm={() => approving && approve.mutate({ id: approving.id }, { onSettled: () => setApproving(null) })}
+            />
+            <ConfirmDialog
+                open={!!deleting}
+                title="Delete this claim?"
+                description={deleting && `${about(deleting)} It has not been approved, so nothing was paid.`}
+                confirmLabel="Delete"
+                destructive
+                loading={remove.isPending}
+                onCancel={() => setDeleting(null)}
+                onConfirm={() => deleting && remove.mutate(deleting.id, { onSettled: () => setDeleting(null) })}
+            />
         </div>
-      ),
-    },
-  ];
-
-  return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <PageHeader
-        title="Expense Claims"
-        subtitle="Itemised reimbursement, per-diem & mileage claims"
-        actions={
-          <PermissionGate permission="add_expenseclaims">
-            <Button size="sm" onClick={() => router.push(`/${orgSlug}/payroll/claims/new`)}>
-              <Plus className="mr-1.5 size-4" /> Submit Claim
-            </Button>
-          </PermissionGate>
-        }
-      />
-
-      <Card>
-        <DataTable
-          columns={columns}
-          rows={rows}
-          rowKey={(c) => c.id}
-          isLoading={isLoading}
-          error={error}
-          onRetry={refetch}
-          emptyTitle="No expense claims yet"
-          emptyDescription="No expense claims have been submitted."
-          onRowClick={(c) => router.push(`/${orgSlug}/payroll/claims/${c.id}`)}
-        />
-      </Card>
-
-      <ConfirmDialog
-        open={!!toDelete}
-        title="Delete claim?"
-        description="This action cannot be undone."
-        destructive
-        loading={del.isPending}
-        onCancel={() => setToDelete(null)}
-        onConfirm={() => toDelete && del.mutate(toDelete.id, { onSuccess: () => setToDelete(null) })}
-      />
-    </div>
-  );
+    );
 }

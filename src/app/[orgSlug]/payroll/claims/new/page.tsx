@@ -1,71 +1,51 @@
-"use client";
+'use client';
 
-import { ArrowLeft } from "lucide-react";
-import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { ArrowLeft } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
 
-import { Button, Card } from "@/components/ui/base";
-import { PageHeader } from "@/components/ui/page-header";
-import { useSaveClaim } from "@/hooks/use-payroll";
-import { type Claim } from "@/lib/api/payroll";
+import { Button, Card } from '@/components/ui/base';
+import { PageHeader } from '@/components/ui/page-header';
+import { useSaveClaim } from '@/hooks/use-payroll';
+import { claimBody, claimFormOf, claimProblem } from '@/lib/claim';
+import { todayISO } from '@/lib/format';
 
-import { ClaimHeaderForm, emptyHeader, type ClaimHeaderValues } from "../_claim-header-form";
+import { ClaimFields } from '../_claim-header-form';
 
 export default function NewClaimPage() {
-  const params = useParams();
-  const router = useRouter();
-  const orgSlug = params?.orgSlug as string;
-  const save = useSaveClaim();
-  const [values, setValues] = useState<ClaimHeaderValues>(emptyHeader());
+    const router = useRouter();
+    const list = `/${useParams()?.orgSlug as string}/payroll/claims`;
+    const save = useSaveClaim();
+    const [form, setForm] = useState(() => claimFormOf(null, todayISO()));
+    const problem = claimProblem(form);
 
-  const setField = <K extends keyof ClaimHeaderValues>(name: K, value: ClaimHeaderValues[K]) =>
-    setValues((v) => ({ ...v, [name]: value }));
+    return (
+        <div className="space-y-4 p-4 sm:p-6">
+            <Button variant="ghost" size="sm" onClick={() => router.push(list)}>
+                <ArrowLeft className="mr-1.5 size-4" /> Back to claims
+            </Button>
+            <PageHeader title="Add an Expense Claim" subtitle="After saving, add the expenses or trips and the receipt." />
 
-  const submit = () => {
-    if (!values.employee) return;
-    const data: Partial<Claim> = {
-      employee_id: values.employee,
-      claim_type: values.claim_type,
-      category: values.category || values.claim_type,
-      date: values.date || undefined,
-      project_id: values.project_id || undefined,
-      cost_center_id: values.cost_center_id || undefined,
-      taxable: values.taxable,
-      description: values.description || undefined,
-      // Itemised + mileage totals come from the detail tables; seed at 0.
-      amount: "0",
-    };
-    save.mutate({ data }, {
-      onSuccess: (created) => {
-        const id = (created as Claim)?.id;
-        // Continue to the detail page so lines / routes / per-diem + attachment can be added.
-        router.push(`/${orgSlug}/payroll/claims/${id ?? ""}`);
-      },
-    });
-  };
-
-  return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <Button variant="ghost" size="sm" onClick={() => router.push(`/${orgSlug}/payroll/claims`)}>
-        <ArrowLeft className="mr-1.5 size-4" /> Back to claims
-      </Button>
-
-      <PageHeader
-        title="Submit Expense Claim"
-        subtitle="Create the claim, then add line items, mileage routes or per-diem and attach receipts."
-      />
-
-      <Card className="p-4 sm:p-6">
-        <ClaimHeaderForm values={values} setField={setField} />
-        <div className="mt-6 flex justify-end gap-2 border-t border-border pt-4">
-          <Button variant="outline" size="sm" onClick={() => router.push(`/${orgSlug}/payroll/claims`)}>
-            Cancel
-          </Button>
-          <Button size="sm" onClick={submit} disabled={save.isPending || !values.employee}>
-            {save.isPending ? "Creating…" : "Create & add details"}
-          </Button>
+            <Card className="p-4 sm:p-6">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        // The claim's own page takes the expenses, trips and the receipt.
+                        if (!problem) save.mutate({ data: claimBody(form, true) }, { onSuccess: (claim) => router.push(`${list}/${claim.id}`) });
+                    }}
+                >
+                    <ClaimFields form={form} change={(patch) => setForm((old) => ({ ...old, ...patch }))} />
+                    <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+                        {problem && <p className="mr-auto text-sm text-muted-foreground">{problem}</p>}
+                        <Button type="button" variant="outline" size="sm" onClick={() => router.push(list)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" size="sm" disabled={save.isPending || !!problem}>
+                            {save.isPending ? 'Saving…' : 'Save and continue'}
+                        </Button>
+                    </div>
+                </form>
+            </Card>
         </div>
-      </Card>
-    </div>
-  );
+    );
 }

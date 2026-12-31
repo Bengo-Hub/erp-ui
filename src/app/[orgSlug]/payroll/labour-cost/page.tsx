@@ -1,85 +1,89 @@
 'use client';
 
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { BarChart, ChartCard, type ChartDatum } from '@/components/charts';
-import { CardsSkeleton, ErrorState } from '@/components/ui/states';
-import { PageHeader } from '@/components/ui/page-header';
-import { usePayrollRuns } from '@/hooks/use-payroll';
-import { normalizeList } from '@/lib/api/drf';
-import { payrollApi, type PayrollRun } from '@/lib/api/payroll';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 
-const thisMonth = new Date().toISOString().slice(0, 7);
-const kes = (v: string | number) => `KES ${Math.round(Number(v) || 0).toLocaleString()}`;
+import { BarChart, ChartCard, type ChartDatum } from '@/components/charts';
+import { type Column } from '@/components/ui/data-table';
+import { FilteredTable } from '@/components/ui/filtered-table';
+import { PageHeader } from '@/components/ui/page-header';
+import { useFilters } from '@/hooks/use-filters';
+import { useLabourCost, usePayrollRuns } from '@/hooks/use-payroll';
+import { normalizeList } from '@/lib/api/drf';
+import { type ProjectLabourCost, type PayrollRun } from '@/lib/api/payroll';
+import { type FilterField } from '@/lib/filters';
+import { formatMonth, formatPercent, todayISO } from '@/lib/format';
+import { PAGE_SIZE } from '@/lib/hrm';
+import { payrollMonths } from '@/lib/payroll-month';
+import { type PrintColumn } from '@/lib/print-sheet';
+import { formatMoney } from '@/lib/utils';
+
+const right = { className: 'text-right', headerClassName: 'text-right' };
+// The API sends the id when the projects service does not know the project any more.
+const nameOf = (p: ProjectLabourCost) => (p.project_name === p.project_id ? 'Project not found' : p.project_name);
+
+const PRINT: PrintColumn<ProjectLabourCost>[] = [
+    { header: 'Project', text: nameOf, width: 2 },
+    { header: 'Gross pay', text: (p) => p.amount, number: true },
+    { header: 'Share', text: (p) => formatPercent(p.share_pct), number: true, width: 0.6 }
+];
 
 /**
  * Labour cost by project: a payroll month's gross pay split with the same allocation rules the
  * payroll run posts to finance, so these figures match the project costs in Treasury.
  */
 export default function LabourCostPage() {
-    // Opens on the newest processed payroll month (the current month is usually not run yet),
-    // until the user picks a month.
-    const [picked, setMonth] = useState<string | null>(null);
+    const orgSlug = useParams()?.orgSlug as string;
+    const today = todayISO();
+    // Opens on the newest payroll month, because the current one is usually not run yet.
     const runs = usePayrollRuns({ page_size: 1 });
-    const latest = normalizeList<PayrollRun>(runs.data).results[0];
-    const latestMonth = String(latest?.payment_period ?? latest?.period ?? '').slice(0, 7);
-    const month = picked ?? (latestMonth || thisMonth);
-    const { data, isLoading, error, refetch } = useQuery({
-        queryKey: ['payroll', 'labour-cost', month],
-        queryFn: () => payrollApi.labourCost(month)
-    });
-    const chart: ChartDatum[] = (data?.projects ?? []).map((p) => ({ label: p.project_name, value: Number(p.amount) || 0 }));
+    const newest = normalizeList<PayrollRun>(runs.data).results[0];
+    const newestMonth = String(newest?.payment_period ?? newest?.period ?? today).slice(0, 7);
+
+    const filters = useFilters({ month: '' });
+    const month = filters.values.month || newestMonth;
+    const fields: FilterField[] = [{ kind: 'choice', key: 'month', label: 'Payroll month', anyLabel: formatMonth(newestMonth), options: payrollMonths(today).filter((m) => m.value !== newestMonth) }];
+    const { data, isLoading, error, refetch } = useLabourCost(month, !!filters.values.month || !runs.isLoading);
+    const projects = data?.projects ?? [];
+    const query = { data: data && { results: projects.slice((filters.page - 1) * PAGE_SIZE, filters.page * PAGE_SIZE), count: projects.length }, isLoading: isLoading || runs.isLoading, error, refetch };
+    const chart: ChartDatum[] = projects.map((p) => ({ label: nameOf(p), value: Number(p.amount) || 0 }));
+
+    const columns: Column<ProjectLabourCost>[] = [
+        { header: 'Project', cell: (p) => <span className={p.project_id ? 'font-medium' : 'text-muted-foreground'}>{nameOf(p)}</span>, total: 'Total' },
+        { header: 'Gross pay', ...right, cell: (p) => formatMoney(p.amount), total: formatMoney(data?.total_gross) },
+        { header: 'Share', ...right, cell: (p) => formatPercent(p.share_pct) }
+    ];
 
     return (
         <div className="space-y-4 p-4 sm:p-6">
-            <PageHeader title="Labour cost by project" subtitle="Gross pay for the month, split by each employee's project allocation" />
-            <div className="flex items-end gap-3">
-                <label className="space-y-1 text-sm">
-                    <span className="block text-xs text-muted-foreground">Payroll month</span>
-                    <input type="month" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={month} max={thisMonth} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-                </label>
-                {data && <p className="pb-2 text-sm text-muted-foreground">Total gross {kes(data.total_gross)}</p>}
-            </div>
-
-            {isLoading ? (
-                <CardsSkeleton count={2} />
-            ) : error ? (
-                <ErrorState error={error} onRetry={refetch} />
-            ) : (
-                <>
-                    <ChartCard title="Gross pay by project" empty={!chart.length}>
-                        <BarChart data={chart} />
-                    </ChartCard>
-                    <div className="overflow-x-auto rounded-lg border">
-                        <table className="w-full text-sm">
-                            <thead className="border-b text-left text-xs text-muted-foreground">
-                                <tr>
-                                    <th className="px-4 py-2">Project</th>
-                                    <th className="px-4 py-2 text-right">Gross pay</th>
-                                    <th className="px-4 py-2 text-right">Share</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {(data?.projects ?? []).length === 0 && (
-                                    <tr>
-                                        <td className="px-4 py-3 text-muted-foreground" colSpan={3}>
-                                            No payslips for this month.
-                                        </td>
-                                    </tr>
-                                )}
-                                {(data?.projects ?? []).map((p) => (
-                                    <tr key={p.project_id ?? 'none'} className="border-b last:border-0">
-                                        <td className={p.project_id ? 'px-4 py-2' : 'px-4 py-2 italic text-muted-foreground'}>{p.project_name}</td>
-                                        <td className="px-4 py-2 text-right tabular-nums">{kes(p.amount)}</td>
-                                        <td className="px-4 py-2 text-right tabular-nums">{p.share_pct}%</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <p className="text-xs text-muted-foreground">Project allocations are set under Payroll, Project Allocations. Pay not allocated to a project is charged to the employee&apos;s department cost centre.</p>
-                </>
+            <PageHeader
+                title="Labour Cost by Project"
+                subtitle={
+                    <>
+                        Gross pay of the month, split by the{' '}
+                        <Link href={`/${orgSlug}/payroll/project-allocations`} className="text-primary hover:underline">
+                            project shares
+                        </Link>{' '}
+                        of the employees. The rest is charged to their department.
+                    </>
+                }
+            />
+            {chart.length > 0 && (
+                <ChartCard title={`Gross pay by project, ${formatMonth(month)}`}>
+                    <BarChart data={chart} />
+                </ChartCard>
             )}
+            <FilteredTable
+                filters={filters}
+                fields={fields}
+                noun="project"
+                query={query}
+                print={{ title: `Labour cost by project, ${formatMonth(month)}`, columns: PRINT, load: async () => projects, notes: [`Total gross pay: ${formatMoney(data?.total_gross)}`] }}
+                columns={columns}
+                rowKey={(p) => p.project_id ?? 'none'}
+                emptyTitle={`No payslips for ${formatMonth(month)}`}
+                emptyDescription="Run payroll for this month first."
+            />
         </div>
     );
 }

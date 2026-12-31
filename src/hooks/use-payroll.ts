@@ -14,6 +14,7 @@ import {
     type DisburseResult,
     payrollApi,
     payRecordsApi,
+    projectAllocationsApi,
     type RunTarget,
     type WhtRates,
     type CasualPayment,
@@ -24,12 +25,13 @@ import {
     type PayRecordKind,
     type PayrollProcessPayload,
     type PayrollRunJob,
-    type AttendanceDeductionStatus,
     type ProjectAllocation
 } from '@/lib/api/payroll';
 import { normalizeList } from '@/lib/api/drf';
 import { approvalDecisionApi } from '@/lib/api/attendance-requests';
+import { claimPayment } from '@/lib/claim';
 import { PAY_RECORD_KINDS, payRecordSaved } from '@/lib/pay-records';
+import { formatMoney } from '@/lib/utils';
 
 const KEY = 'payroll';
 
@@ -150,11 +152,12 @@ export function usePayrollRunProgress(runId: string | null) {
     return { run, streamError };
 }
 
-export function useAttendanceDeductions(params: { month: string; status?: AttendanceDeductionStatus; page?: number; limit?: number }) {
+export function useAttendanceDeductions(params: ListParams) {
     return useQuery({
         queryKey: [KEY, 'attendance-deductions', params],
         queryFn: () => payrollApi.listAttendanceDeductions(params),
-        enabled: !!params.month
+        // Keep the current rows on screen while the next search term or page loads.
+        placeholderData: (prev) => prev
     });
 }
 
@@ -302,36 +305,43 @@ export function useEmailPayslips() {
 }
 
 // ---- Claims ----
+const CLAIMS = [KEY, 'claims'];
+
 export function useClaims(params?: ListParams) {
     return useQuery({
-        queryKey: [KEY, 'claims', params ?? {}],
-        queryFn: () => payrollApi.listClaims(params)
+        queryKey: [...CLAIMS, 'list', params ?? {}],
+        queryFn: () => payrollApi.listClaims(params),
+        // Keep the current rows on screen while the next search term or page loads.
+        placeholderData: (prev) => prev
     });
 }
 
-export function useSaveClaim() {
+/** A change to a claim or its lines. The list, the claim and its total are read again. */
+function useClaimChange<V, R>(change: (vars: V) => Promise<R>, failed: string, done?: (vars: V) => string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, data }: { id?: number | string; data: Partial<Claim> }) => (id ? payrollApi.updateClaim(id, data) : payrollApi.createClaim(data)),
-        onSuccess: (_r, v) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-            toast.success(v.id ? 'Claim updated' : 'Claim created');
+        mutationFn: change,
+        onSuccess: (_result, vars) => {
+            qc.invalidateQueries({ queryKey: CLAIMS });
+            if (done) toast.success(done(vars));
         },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to save claim'))
+        onError: (e) => toast.error(extractApiError(e, failed))
     });
 }
 
-export function useDeleteClaim() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (id: number | string) => payrollApi.deleteClaim(id),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-            toast.success('Claim deleted');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to delete claim'))
-    });
-}
+export const useSaveClaim = () =>
+    useClaimChange(
+        ({ id, data }: { id?: string; data: Partial<Claim> }) => (id ? payrollApi.updateClaim(id, data) : payrollApi.createClaim(data)),
+        'The claim could not be saved',
+        ({ id }) => (id ? 'Claim saved' : 'Claim created')
+    );
+
+export const useDeleteClaim = () =>
+    useClaimChange(
+        (id: string) => payrollApi.deleteClaim(id),
+        'The claim could not be deleted',
+        () => 'Claim deleted'
+    );
 
 type OverBudgetBody = {
     code?: string;
@@ -341,21 +351,19 @@ type OverBudgetBody = {
 export function useApproveClaim() {
     const qc = useQueryClient();
     const mutation = useMutation({
-        mutationFn: (vars: number | string | { id: number | string; override?: boolean }) => (typeof vars === 'object' ? payrollApi.approveClaim(vars.id, vars.override) : payrollApi.approveClaim(vars)),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-            toast.success('Claim approved: reimbursement posted to finance');
+        mutationFn: ({ id, override }: { id: string; override?: boolean }) => payrollApi.approveClaim(id, override),
+        onSuccess: (claim) => {
+            qc.invalidateQueries({ queryKey: CLAIMS });
+            toast.success('Claim approved', { description: claimPayment(claim) });
         },
-        onError: (e, vars) => {
+        onError: (e, { id, override }) => {
             const res = (e as { response?: { status?: number; data?: OverBudgetBody } }).response;
             if (res?.status === 409 && res.data?.code === 'over_budget') {
-                const id = typeof vars === 'object' ? vars.id : vars;
-                const retried = typeof vars === 'object' && vars.override;
                 const lines = (res.data.budget?.lines ?? [])
                     .filter((l) => l.action === 'stop')
-                    .map((l) => `${l.budget_name}: ${l.line_name} (KES ${Math.round(Number(l.available ?? 0)).toLocaleString()} left)`)
+                    .map((l) => `${l.budget_name}: ${l.line_name} (${formatMoney(l.available)} left)`)
                     .join('; ');
-                if (retried) {
+                if (override) {
                     toast.error('Over budget: only an approver can approve this claim over budget.', { description: lines });
                     return;
                 }
@@ -366,104 +374,48 @@ export function useApproveClaim() {
                 });
                 return;
             }
-            toast.error(extractApiError(e, 'Failed to approve claim'));
+            toast.error(extractApiError(e, 'The claim could not be approved'));
         }
     });
     return mutation;
 }
 
-/** Single claim header (for the detail / edit page). */
-export function useClaim(id: number | string | undefined) {
+export function useClaim(id: string) {
     return useQuery({
-        queryKey: [KEY, 'claim', id],
-        queryFn: () => payrollApi.getClaim(id!),
+        queryKey: [...CLAIMS, id],
+        queryFn: () => payrollApi.getClaim(id),
         enabled: !!id
     });
 }
 
-// ---- Claim line items (reimbursement / other) ----
-export function useClaimItems(claimId: number | string | undefined) {
+/** The expenses of a reimbursement or other claim. */
+export function useClaimItems(claimId: string) {
     return useQuery({
-        queryKey: [KEY, 'claim-items', claimId],
-        queryFn: async () => normalizeList<ClaimItem>(await payrollApi.listClaimItems(claimId!)).results,
-        enabled: !!claimId
+        queryKey: [...CLAIMS, claimId, 'items'],
+        queryFn: async () => normalizeList<ClaimItem>(await payrollApi.listClaimItems(claimId)).results
     });
 }
 
-export function useAddClaimItem(claimId: number | string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (data: Partial<ClaimItem>) => payrollApi.createClaimItem(claimId, data),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claim-items', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claim', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to add line'))
-    });
-}
+export const useAddClaimItem = (claimId: string) => useClaimChange((data: Partial<ClaimItem>) => payrollApi.createClaimItem(claimId, data), 'The expense could not be added');
+export const useDeleteClaimItem = (claimId: string) => useClaimChange((itemId: string) => payrollApi.deleteClaimItem(claimId, itemId), 'The expense could not be removed');
 
-export function useDeleteClaimItem(claimId: number | string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (itemId: number | string) => payrollApi.deleteClaimItem(claimId, itemId),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claim-items', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claim', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to remove line'))
-    });
-}
-
-// ---- Claim mileage routes (mileage) ----
-export function useMileageRoutes(claimId: number | string | undefined) {
+/** The trips of a mileage claim. */
+export function useMileageRoutes(claimId: string) {
     return useQuery({
-        queryKey: [KEY, 'claim-routes', claimId],
-        queryFn: async () => normalizeList<MileageRoute>(await payrollApi.listMileageRoutes(claimId!)).results,
-        enabled: !!claimId
+        queryKey: [...CLAIMS, claimId, 'trips'],
+        queryFn: async () => normalizeList<MileageRoute>(await payrollApi.listMileageRoutes(claimId)).results
     });
 }
 
-export function useAddMileageRoute(claimId: number | string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (data: Partial<MileageRoute>) => payrollApi.createMileageRoute(claimId, data),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claim-routes', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claim', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to add route'))
-    });
-}
+export const useAddMileageRoute = (claimId: string) => useClaimChange((data: Partial<MileageRoute>) => payrollApi.createMileageRoute(claimId, data), 'The trip could not be added');
+export const useDeleteMileageRoute = (claimId: string) => useClaimChange((routeId: string) => payrollApi.deleteMileageRoute(claimId, routeId), 'The trip could not be removed');
 
-export function useDeleteMileageRoute(claimId: number | string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (routeId: number | string) => payrollApi.deleteMileageRoute(claimId, routeId),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claim-routes', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claim', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to remove route'))
-    });
-}
-
-// ---- Claim attachment upload (multipart) ----
-export function useUploadClaimAttachment(claimId: number | string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (file: File) => payrollApi.uploadClaimAttachment(claimId, file),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'claim', claimId] });
-            qc.invalidateQueries({ queryKey: [KEY, 'claims'] });
-            toast.success('Attachment uploaded');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to upload attachment'))
-    });
-}
+export const useUploadClaimAttachment = (claimId: string) =>
+    useClaimChange(
+        (file: File) => payrollApi.uploadClaimAttachment(claimId, file),
+        'The receipt could not be uploaded',
+        () => 'Receipt uploaded'
+    );
 
 // ---- Payments for casual work ----
 const casualPayments = makeResourceHooks<CasualPayment>('casual-payments', casualPaymentsApi, 'Payment');
@@ -549,13 +501,19 @@ export function useEmailConsultantVouchers() {
     });
 }
 
-// ---- Employee ↔ project allocations ----
-export function useProjectAllocations(params?: ListParams) {
+export function useLabourCost(month: string, enabled: boolean) {
     return useQuery({
-        queryKey: [KEY, 'project-allocations', params ?? {}],
-        queryFn: () => payrollApi.listAllocations(params)
+        queryKey: [KEY, 'labour-cost', month],
+        queryFn: () => payrollApi.labourCost(month),
+        enabled
     });
 }
+
+// ---- Which projects pay for whom ----
+const allocations = makeResourceHooks<ProjectAllocation>('project-allocations', projectAllocationsApi, 'Allocation');
+export const useProjectAllocations = allocations.useList;
+export const useSaveProjectAllocation = allocations.useSave;
+export const useDeleteProjectAllocation = allocations.useRemove;
 
 /** What a month's payroll applies to one employee. Always recomputed: pay, loans and switches change it. */
 export function useEmployeePaySummary(employeeId: string, month?: string) {
@@ -564,30 +522,6 @@ export function useEmployeePaySummary(employeeId: string, month?: string) {
         queryFn: () => payrollApi.employeePaySummary(employeeId, month),
         staleTime: 0,
         refetchOnMount: 'always'
-    });
-}
-
-export function useSaveProjectAllocation() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: ({ id, data }: { id?: number | string; data: Partial<ProjectAllocation> }) => (id ? payrollApi.updateAllocation(id, data) : payrollApi.createAllocation(data)),
-        onSuccess: (v) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'project-allocations'] });
-            toast.success(v.id ? 'Allocation updated' : 'Allocation created');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to save allocation'))
-    });
-}
-
-export function useDeleteProjectAllocation() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (id: number | string) => payrollApi.deleteAllocation(id),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: [KEY, 'project-allocations'] });
-            toast.success('Allocation deleted');
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to delete allocation'))
     });
 }
 

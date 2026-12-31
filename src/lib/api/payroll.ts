@@ -196,7 +196,7 @@ export const payrollApi = {
         ),
 
     // Attendance deductions (lateness, unexcused absence), reviewed before a run applies them.
-    listAttendanceDeductions: (params: { month: string; status?: AttendanceDeductionStatus; employee_id?: string; page?: number; limit?: number }) => apiClient.get<AttendanceDeductionPage>(`${HRM}/payroll/attendance-deductions`, params),
+    listAttendanceDeductions: (params?: ListParams) => apiClient.get<Paginated<AttendanceDeduction> & { amount_total: string }>(`${HRM}/payroll/attendance-deductions`, params),
     computeAttendanceDeductions: (month: string) => apiClient.post<AttendanceDeductionComputeSummary>(`${HRM}/payroll/attendance-deductions/compute`, { month }),
     reviewAttendanceDeductions: (body: { ids: string[]; action: 'approve' | 'waive' | 'reopen'; note?: string }) => apiClient.post<{ updated: number }>(`${HRM}/payroll/attendance-deductions/review`, body),
 
@@ -271,13 +271,15 @@ export const payrollApi = {
     approveConsultantVoucher: (id: number | string) => apiClient.post<ConsultantVoucher>(`${PAY}/consultant-vouchers/${id}/approve`, {}),
     deleteConsultantVoucher: (id: number | string) => apiClient.delete<void>(`${PAY}/consultant-vouchers/${id}`),
     consultantVoucherPdf: (id: number | string) => apiClient.getBlob(`${PAY}/consultant-vouchers/${id}/pdf`, `voucher_${id}.pdf`),
-    emailConsultantVouchers: (data: { ids: (number | string)[]; message?: string }) => apiClient.post<{ queued: number; skipped: number }>(`${PAY}/consultant-vouchers/email`, data),
+    emailConsultantVouchers: (data: { ids: (number | string)[]; message?: string }) => apiClient.post<{ queued: number; skipped: number }>(`${PAY}/consultant-vouchers/email`, data)
+};
 
-    // Employee/consultant ↔ project allocations.
-    listAllocations: (params?: ListParams) => apiClient.get<{ results: ProjectAllocation[]; count: number } | ProjectAllocation[]>(`${HRM}/project-allocations`, params),
-    createAllocation: (data: Partial<ProjectAllocation>) => apiClient.post<ProjectAllocation>(`${HRM}/project-allocations`, allocationBody(data)),
-    updateAllocation: (id: number | string, data: Partial<ProjectAllocation>) => apiClient.put<ProjectAllocation>(`${HRM}/project-allocations/${id}`, allocationBody(data)),
-    deleteAllocation: (id: number | string) => apiClient.delete<void>(`${HRM}/project-allocations/${id}`)
+/** Which projects pay for whom. The list comes in one answer, without pages. */
+export const projectAllocationsApi = {
+    list: (params?: ListParams) => apiClient.get<Paginated<ProjectAllocation>>(`${HRM}/project-allocations`, params),
+    create: (data: Partial<ProjectAllocation>) => apiClient.post<ProjectAllocation>(`${HRM}/project-allocations`, data),
+    update: (id: number | string, data: Partial<ProjectAllocation>) => apiClient.put<ProjectAllocation>(`${HRM}/project-allocations/${id}`, data),
+    remove: (id: number | string) => apiClient.delete<void>(`${HRM}/project-allocations/${id}`)
 };
 
 /** Payments for casual work, outside the monthly run. `total_issued` is the sum of every payment the filters leave. */
@@ -322,28 +324,18 @@ export interface PaySummary {
     notes?: string[];
 }
 
-/** erp-api takes allocation_percent as a string and fixed_amount as a number (form inputs give
- *  strings, and a blank fixed amount must be left out or the body is refused). */
-function allocationBody(data: Partial<ProjectAllocation>) {
-    const fixed = data.fixed_amount as unknown;
-    return {
-        ...data,
-        allocation_percent: data.allocation_percent == null ? undefined : String(data.allocation_percent),
-        fixed_amount: fixed === '' || fixed == null ? undefined : Number(fixed)
-    };
-}
-
+/** The part of an employee's gross pay a project is charged with: a percentage, or a fixed amount that wins over it. */
 export interface ProjectAllocation {
-    id: number | string;
-    employee_id?: string;
-    project_id?: string;
+    id: string;
+    employee_id: string;
+    project_id: string;
     project_name?: string;
     cost_center_id?: string;
-    allocation_percent?: string | number;
+    /** The API takes and gives the percentage as text, and the amount as a number. */
+    allocation_percent?: string;
     fixed_amount?: number;
     is_active?: boolean;
     created_at?: string;
-    [key: string]: unknown;
 }
 
 export interface CasualPayment {
@@ -548,15 +540,6 @@ export interface AttendanceDeduction {
     payslip_id?: string;
 }
 
-export interface AttendanceDeductionPage {
-    data: AttendanceDeduction[];
-    total: number;
-    limit: number;
-    page: number;
-    hasMore: boolean;
-    amount_total: string;
-}
-
 export interface AttendanceDeductionComputeSummary {
     period: string;
     created: number;
@@ -569,27 +552,37 @@ export interface AttendanceDeductionComputeSummary {
 export interface LabourCostReport {
     month: string;
     total_gross: string;
-    projects: { project_id: string | null; project_name: string; amount: string; share_pct: number }[];
+    projects: ProjectLabourCost[];
+}
+
+/** Without a project: pay that no project is charged with. */
+export interface ProjectLabourCost {
+    project_id: string | null;
+    project_name: string;
+    amount: string;
+    share_pct: number;
 }
 
 export interface Claim {
-    id: number | string;
-    employee?: number;
+    id: string;
     employee_id?: string;
     employee_name?: string;
     claim_type?: string;
     category?: string;
-    amount?: string | number;
+    amount?: string;
     description?: string;
+    /** pending, approved or paid. */
     status?: string;
     date?: string;
     created_at?: string;
     attachment_url?: string;
-    // Analytic + tax linkage (treasury posts non-taxable claims to AP, taxable via payslip).
     project_id?: string;
     cost_center_id?: string;
+    /** A taxable claim is an earning on the payslip; the others are added to net pay. */
     taxable?: boolean;
-    approved?: boolean;
+    /** Per diem only: payroll needs the days for the tax-free amount per day. */
+    days?: number;
+    daily_rate?: string;
     /** Set for claims raised by another service (e.g. "logistics" for a staff rider's trip). */
     source?: string;
     source_details?: {
@@ -600,37 +593,26 @@ export interface Claim {
         ended_at?: string;
         reference?: Record<string, unknown>;
     };
-    [key: string]: unknown;
 }
 
-/** Itemized expense line (reimbursement / other claims). quantity/unit_cost are calc-only;
- * the backend persists only `amount` (= quantity × unit_cost when not given explicitly). */
+/** An expense of a reimbursement or other claim. The API works out the amount: quantity times unit cost. */
 export interface ClaimItem {
-    id: number | string;
-    expense_claim_id?: string;
+    id: string;
     date?: string;
     description?: string;
     expense_type?: string;
-    quantity?: string | number;
-    unit_cost?: string | number;
-    amount?: string | number;
-    created_at?: string;
-    [key: string]: unknown;
+    quantity?: string;
+    unit_cost?: string;
+    amount?: string;
 }
 
-/** Mileage trip line (mileage claims). amount = distance × rate. The backend accepts both
- * `from`/`to` and `from_location`/`to_location` and echoes both in the view. */
+/** A trip of a mileage claim. The API works out the amount: distance times rate. */
 export interface MileageRoute {
-    id: number | string;
-    expense_claim_id?: string;
+    id: string;
     date?: string;
     from?: string;
     to?: string;
-    from_location?: string;
-    to_location?: string;
-    distance?: string | number;
-    rate?: string | number;
-    amount?: string | number;
-    created_at?: string;
-    [key: string]: unknown;
+    distance?: string;
+    rate?: string;
+    amount?: string;
 }
