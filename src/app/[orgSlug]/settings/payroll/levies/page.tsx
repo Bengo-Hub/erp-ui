@@ -2,24 +2,23 @@
 
 import { useState } from 'react';
 
-import { PermissionGate } from '@/components/auth/permission-gate';
 import { Badge, Button } from '@/components/ui/base';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { type Column, DataTable } from '@/components/ui/data-table';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { Tabs } from '@/components/ui/tabs';
-import { useCancelLevyRule, useEarnings, useLevyBases, useSetLevyRule } from '@/hooks/use-payroll-settings';
-import { normalizeList } from '@/lib/api/drf';
-import { type LevyFlags, type LevyRule, type PayrollComponent } from '@/lib/api/payroll-settings';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
+import { useCancelLevyRule, useLevyBases, usePayComponents, useSetLevyRule } from '@/hooks/use-payroll-settings';
+import { type LevyFlags, type LevyRule } from '@/lib/api/payroll-settings';
+import { formatMonth, todayISO } from '@/lib/format';
 
 import { usePayrollSettingsTabs } from '../_tabs';
 
 // Which levies each earning counts for (PAYE, NSSF, SHIF, Housing Levy) and whether it is
 // pensionable (the pension relief limit is 30% of pensionable pay). Rules are dated: a change
 // applies from the month chosen, and months already paid keep theirs.
-
-const thisMonth = () => new Date().toISOString().slice(0, 7);
 
 const LEVIES: { key: keyof LevyFlags; label: string }[] = [
     { key: 'paye', label: 'PAYE' },
@@ -45,15 +44,17 @@ const ruleFor = (rules: LevyRule[] | undefined, month: string) => (rules ?? []).
 
 export default function LevyBasesPage() {
     const { tabs, active, onChange } = usePayrollSettingsTabs('levies');
-    const earnings = useEarnings({ limit: 200 });
+    const canManage = useAppPermissions().hasPermission('hrm.payroll.manage');
+    const earnings = usePayComponents('Earnings');
     const bases = useLevyBases();
     const save = useSetLevyRule();
     const cancel = useCancelLevyRule();
     const [editing, setEditing] = useState<{ row: Row; from: string; flags: LevyFlags } | null>(null);
+    const [cancelling, setCancelling] = useState<{ row: Row; from: string } | null>(null);
 
-    const month = thisMonth();
-    const rows: Row[] = normalizeList<PayrollComponent>(earnings.data as PayrollComponent[] | undefined)
-        .results.filter((c) => c.code)
+    const month = todayISO().slice(0, 7);
+    const rows: Row[] = (earnings.data ?? [])
+        .filter((c) => c.code)
         .map((c) => ({ code: c.code as string, title: c.name ?? (c.code as string), taxable: c.taxable_status !== 'nontaxable' && c.is_taxable !== false }));
     if (!rows.some((r) => r.code === 'basic')) rows.unshift({ code: 'basic', title: 'Basic Pay', taxable: true });
 
@@ -84,36 +85,30 @@ export default function LevyBasesPage() {
                     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>
                             {inForce(r).source}
-                            {next ? `, changes from ${next.from}` : ''}
+                            {next ? `, changes from ${formatMonth(next.from)}` : ''}
                         </span>
-                        {ownFuture.map((x) => (
-                            <PermissionGate key={x.from} permission={['hrm.payroll.manage']}>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={cancel.isPending}
-                                    onClick={() => {
-                                        if (window.confirm(`Cancel the ${r.title} rule from ${x.from}?`)) cancel.mutate({ code: r.code, from: x.from });
-                                    }}
-                                >
-                                    Cancel {x.from}
+                        {canManage &&
+                            ownFuture.map((x) => (
+                                <Button key={x.from} variant="ghost" size="sm" onClick={() => setCancelling({ row: r, from: x.from })}>
+                                    Cancel the change from {formatMonth(x.from)}
                                 </Button>
-                            </PermissionGate>
-                        ))}
+                            ))}
                     </span>
                 );
             }
         },
-        {
-            header: '',
-            cell: (r) => (
-                <PermissionGate permission={['hrm.payroll.manage', 'change_payrollcomponents']}>
-                    <Button variant="outline" size="sm" onClick={() => setEditing({ row: r, from: month, flags: { ...inForce(r).flags } })}>
-                        Change
-                    </Button>
-                </PermissionGate>
-            )
-        }
+        ...(canManage
+            ? [
+                  {
+                      header: '',
+                      cell: (r: Row) => (
+                          <Button variant="outline" size="sm" onClick={() => setEditing({ row: r, from: month, flags: { ...inForce(r).flags } })}>
+                              Change
+                          </Button>
+                      )
+                  }
+              ]
+            : [])
     ];
 
     return (
@@ -166,6 +161,16 @@ export default function LevyBasesPage() {
                     </div>
                 ) : null}
             </Dialog>
+            <ConfirmDialog
+                open={!!cancelling}
+                title={cancelling ? `Cancel the change to ${cancelling.row.title}?` : ''}
+                description={cancelling && `The change from ${formatMonth(cancelling.from)} is dropped. What applies now goes on.`}
+                confirmLabel="Drop the change"
+                cancelLabel="Keep it"
+                loading={cancel.isPending}
+                onCancel={() => setCancelling(null)}
+                onConfirm={() => cancelling && cancel.mutate({ code: cancelling.row.code, from: cancelling.from }, { onSettled: () => setCancelling(null) })}
+            />
         </div>
     );
 }

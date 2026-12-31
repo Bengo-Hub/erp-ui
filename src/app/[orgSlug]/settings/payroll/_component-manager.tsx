@@ -1,248 +1,202 @@
 'use client';
 
-import { RotateCcw } from 'lucide-react';
+import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 
-import { PermissionGate } from '@/components/auth/permission-gate';
-import { CrudManager, type CrudFieldDef } from '@/components/crud/crud-manager';
-import { Badge } from '@/components/ui/base';
+import { COMPONENT_NOUN, PayComponentDialog } from '@/components/payroll/pay-component-dialog';
+import { Badge, Button } from '@/components/ui/base';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { type Column } from '@/components/ui/data-table';
+import { FilteredTable } from '@/components/ui/filtered-table';
 import { Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { Tabs } from '@/components/ui/tabs';
 import { IconButton } from '@/components/ui/tooltip';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
-import { useRevertComponent, useSetComponentActive } from '@/hooks/use-payroll-settings';
-import { normalizeList } from '@/lib/api/drf';
-import { type PayrollComponent } from '@/lib/api/payroll-settings';
+import { useFilters } from '@/hooks/use-filters';
+import { useDeletePayComponent, usePayComponents, useRevertComponent, useSetComponentActive } from '@/hooks/use-payroll-settings';
+import { type ComponentCategory, type PayrollComponent } from '@/lib/api/payroll-settings';
+import { type FilterField, type FilterValues } from '@/lib/filters';
+import { PAGE_SIZE } from '@/lib/hrm';
+import { givenTo, isManaged, matchingComponents, monthsOf, taxLabel, UNIT_TYPES, workedOutBy } from '@/lib/pay-component';
+import { type PrintColumn } from '@/lib/print-sheet';
 import { formatMoney } from '@/lib/utils';
 
-import { MANAGED_BY_LABEL, SourceBadge } from './_source-badge';
+import { SourceBadge, sourceLabel } from './_source-badge';
 import { usePayrollSettingsTabs } from './_tabs';
 
-interface ComponentHooks {
-    list: (params?: { limit?: number }) => {
-        data: unknown;
-        isLoading: boolean;
-        error: unknown;
-        refetch: () => void;
-    };
-    save: () => {
-        mutate: (a: { id?: number | string; data: Partial<PayrollComponent> }, o?: { onSuccess?: () => void }) => void;
-        isPending: boolean;
-    };
-    remove: () => { mutate: (id: number | string, o?: { onSuccess?: () => void }) => void; isPending: boolean };
-}
-
-// How an earning is taxed. The two gratuity rules follow the Income Tax Act: on a contract of at
-// least three years, gratuity up to 31% of the contract's pay is tax free (from July 2026); paid
-// into a registered pension scheme, up to 360,000 per year of service is tax free.
-const TAX_TREATMENTS = [
-    { value: 'taxable', label: 'Taxable' },
-    { value: 'nontaxable', label: 'Tax free' },
-    { value: 'gratuity', label: 'Gratuity on a contract of 3 years or more' },
-    { value: 'gratuity_pension', label: 'Gratuity paid into a registered pension scheme' }
+const FIELDS: FilterField[] = [
+    { kind: 'search', key: 'search', label: 'Search name or description' },
+    {
+        kind: 'choice',
+        key: 'on',
+        label: 'On or off',
+        options: [
+            { value: 'yes', label: 'Switched on' },
+            { value: 'no', label: 'Switched off' }
+        ]
+    },
+    {
+        kind: 'choice',
+        key: 'given',
+        label: 'Given to',
+        options: [
+            { value: 'everyone', label: 'Everyone' },
+            { value: 'chosen', label: 'Chosen people' }
+        ]
+    }
 ];
 
-const TAX_TREATMENT_LABEL: Record<string, string> = Object.fromEntries(TAX_TREATMENTS.map((t) => [t.value, t.label]));
+const right = { className: 'text-right', headerClassName: 'text-right' };
+const isOn = (c: PayrollComponent) => c.is_active !== false;
+const percent = (value: string | number | undefined, base?: string) => `${Number(value)}% of ${base === 'gross' ? 'gross' : 'basic'} pay`;
 
-// Per-category fields. Deductions expose the employer-contribution + checkoff/registration
-// columns (NSSF/pension), benefits/earnings expose taxable + per-unit. Built from the
-// category so each tab only shows the controls that apply to it (mirrors the legacy
-// "Default Payroll Settings" Deductions vs Benefits vs Earnings tabs).
-function fieldsFor(category: string): CrudFieldDef[] {
-    const isDeduction = category === 'Deductions';
-    const isEarning = category === 'Earnings';
-    const isBenefit = category === 'Benefits';
-    return [
-        { name: 'name', label: 'Title', required: true },
-        { name: 'amount', label: isDeduction ? 'Employee Fixed Amount' : 'Fixed Amount', type: 'number', step: '0.01' },
-        { name: 'percentage', label: 'or % of Basic Pay', type: 'number', step: '0.01' },
-        ...(isDeduction
-            ? ([
-                  { name: 'employer_amount', label: 'Employer Fixed Amount', type: 'number', step: '0.01' },
-                  { name: 'employer_percentage', label: 'or Employer % of Basic', type: 'number', step: '0.01' },
-                  {
-                      name: 'mode',
-                      label: 'Calculation Mode',
-                      type: 'select',
-                      options: [
-                          { value: '', label: '—' },
-                          { value: 'fixed', label: 'Fixed amount' },
-                          { value: 'percent_of_basic', label: '% of Basic' },
-                          { value: 'percent_of_gross', label: '% of Gross' }
-                      ]
-                  },
-                  { name: 'registration_no', label: 'Registration No' },
-                  { name: 'checkoff', label: "Checkoff (deduct on employee's behalf)", type: 'switch' }
-              ] as CrudFieldDef[])
-            : []),
-        ...(isEarning
-            ? ([
-                  {
-                      name: 'unit_type',
-                      label: 'Unit',
-                      type: 'select',
-                      options: [
-                          { value: '', label: '—' },
-                          { value: 'days', label: 'Days' },
-                          { value: 'hours', label: 'Hours' },
-                          { value: 'pieces', label: 'Pieces' }
-                      ]
-                  },
-                  { name: 'unit_rate', label: 'Rate per Unit', type: 'number', step: '0.01' },
-                  { name: 'quantity', label: 'Quantity', type: 'number', step: '0.01' }
-              ] as CrudFieldDef[])
-            : []),
-        ...(isBenefit ? ([{ name: 'non_cash', label: 'Non-cash (in-kind; taxed, not paid in cash)', type: 'switch' }] as CrudFieldDef[]) : []),
-        ...(isEarning ? ([{ name: 'taxable_status', label: 'Tax treatment', type: 'select', options: TAX_TREATMENTS }] as CrudFieldDef[]) : ([{ name: 'is_taxable', label: 'Taxable', type: 'switch' }] as CrudFieldDef[])),
-        { name: 'is_active', label: 'Active', type: 'switch' },
-        { name: 'effective_from', label: 'Effective From', type: 'date' },
-        { name: 'effective_to', label: 'Effective To', type: 'date' },
-        { name: 'description', label: 'Description', type: 'textarea', span2: true }
-    ];
+/** What it comes to: a fixed amount, a percentage or a rate, else where the amount comes from. */
+function valueOf(c: PayrollComponent): string {
+    if (workedOutBy(c)) return workedOutBy(c);
+    if (c.calculation === 'percentage') return percent(c.percentage, c.percent_of);
+    if (c.calculation === 'units') return `${formatMoney(c.unit_rate)} ${UNIT_TYPES.find((u) => u.value === c.unit_type)?.one ?? 'each'}${Number(c.quantity) ? `, ${Number(c.quantity)} a month` : ''}`;
+    return Number(c.amount) ? formatMoney(c.amount) : 'Set for each person';
 }
 
-const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v) || 0);
+function employerPartOf(c: PayrollComponent): string {
+    if (Number(c.employer_percentage)) return percent(c.employer_percentage, c.percent_of);
+    return Number(c.employer_amount) ? formatMoney(c.employer_amount) : '';
+}
 
-/** Shared editor for Earnings / Deductions / Benefits payroll components. */
-export function PayComponentManager({ tabKey, entityLabel, hooks }: { tabKey: string; entityLabel: string; hooks: ComponentHooks }) {
+/** A platform component the company changed or switched to something else than the default. */
+const canRestore = (c: PayrollComponent) => !!c.is_platform && (!!c.customised || (c.default_active !== undefined && c.is_active !== c.default_active));
+
+/** The earnings, deductions or benefits payroll can use, the platform's and the company's own. */
+export function PayComponentManager({ tabKey, category }: { tabKey: string; category: ComponentCategory }) {
     const { tabs, active, onChange } = usePayrollSettingsTabs(tabKey);
-    // The whole catalogue for the category fits one page (platform defaults plus own components).
-    const { data, isLoading, error, refetch } = hooks.list({ limit: 200 });
-    const save = hooks.save();
-    const del = hooks.remove();
-    const setActive = useSetComponentActive();
-    const revert = useRevertComponent();
-    const { hasAnyPermission } = useAppPermissions();
-    const canManage = hasAnyPermission(['hrm.payroll.manage', 'change_payrollcomponents']);
-    const rows = normalizeList<PayrollComponent>(data as PayrollComponent[] | undefined).results;
-
-    // Category drives which fields/columns render (Deductions show the employer + checkoff
-    // columns; Earnings show per-unit). Derived from the tab key.
-    const category = tabKey === 'deductions' ? 'Deductions' : tabKey === 'earnings' ? 'Earnings' : 'Benefits';
+    const { hasPermission } = useAppPermissions();
+    const canManage = hasPermission('hrm.payroll.manage');
+    const noun = COMPONENT_NOUN[category];
     const isDeduction = category === 'Deductions';
 
-    // A component's employee-side value: fixed amount, or a "% of basic" when a percentage is set.
-    const valueOf = (c: PayrollComponent) => (num(c.percentage) > 0 ? `${num(c.percentage)}% of basic` : formatMoney(c.amount));
-    const employerOf = (c: PayrollComponent) => (num(c.employer_percentage) > 0 ? `${num(c.employer_percentage)}%` : num(c.employer_amount) > 0 ? formatMoney(c.employer_amount) : '—');
+    const filters = useFilters({ search: '', on: '', given: '' });
+    const { data: all, isLoading, error, refetch } = usePayComponents(category);
+    const matching = (values: FilterValues) => matchingComponents(all ?? [], values);
+    const found = matching(filters.values);
+    const query = { data: all && { results: found.slice((filters.page - 1) * PAGE_SIZE, filters.page * PAGE_SIZE), count: found.length }, isLoading, error, refetch };
 
-    // Platform catalogue rows are inherited: statutory ones apply to everyone (switchable through
-    // the statutory toggles), module-managed ones follow their module, the rest are opt-in.
-    const managedHint = (c: PayrollComponent) => (c.managed_by && !c.statutory ? `Amounts come from ${MANAGED_BY_LABEL[c.managed_by] ?? c.managed_by}` : '');
-    const canRevert = (c: PayrollComponent) => !!c.is_platform && (!!c.customised || (c.default_active !== undefined && c.is_active !== c.default_active));
+    const [editing, setEditing] = useState<PayrollComponent | 'new' | null>(null);
+    const [restoring, setRestoring] = useState<PayrollComponent | null>(null);
+    const [deleting, setDeleting] = useState<PayrollComponent | null>(null);
+    const setActive = useSetComponentActive();
+    const restore = useRevertComponent();
+    const remove = useDeletePayComponent();
 
     const columns: Column<PayrollComponent>[] = [
         {
-            header: 'Title',
+            header: 'Name',
             cell: (c) => (
-                <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium">{c.name}</span>
-                        {c.statutory && <Badge variant="default">Statutory</Badge>}
-                        {c.opt_in && <Badge variant="secondary">Opt-in</Badge>}
-                    </div>
-                    {managedHint(c) && <p className="text-xs text-muted-foreground">{managedHint(c)}</p>}
-                </div>
+                <>
+                    <span className="font-medium">{c.name}</span>
+                    {c.description && <span className="block max-w-md text-xs text-muted-foreground">{c.description}</span>}
+                    {monthsOf(c) && <span className="block text-xs text-muted-foreground">{monthsOf(c)}</span>}
+                </>
             )
         },
+        { header: isDeduction ? "The employee's part" : 'How much', cell: valueOf },
+        ...(isDeduction ? [{ header: "The employer's part", cell: employerPartOf }] : [{ header: 'Tax', cell: taxLabel }]),
+        { header: 'Given to', cell: givenTo },
         { header: 'Source', cell: (c) => <SourceBadge source={c.source} platform={c.is_platform} /> },
         {
-            header: isDeduction ? 'Employee Deduction' : 'Amount / Rate',
-            className: 'text-right',
-            headerClassName: 'text-right',
-            cell: (c) => valueOf(c)
-        },
-        ...(isDeduction
-            ? ([
-                  {
-                      header: 'Employer Contribution',
-                      className: 'text-right',
-                      headerClassName: 'text-right',
-                      cell: (c) => employerOf(c)
-                  }
-              ] as Column<PayrollComponent>[])
-            : []),
-        {
-            header: 'Taxable',
+            header: 'On',
             cell: (c) =>
-                c.taxable_status === 'gratuity' || c.taxable_status === 'gratuity_pension' ? (
-                    <Badge variant="default">{TAX_TREATMENT_LABEL[c.taxable_status]}</Badge>
-                ) : c.is_taxable ? (
-                    <Badge variant="warning">Taxable</Badge>
+                // Payroll adds the lines of a managed item only when there is something to add, so it stays on.
+                canManage && !isManaged(c) ? (
+                    <Switch checked={isOn(c)} disabled={setActive.isPending} onChange={(next) => setActive.mutate({ id: c.id, active: next })} />
                 ) : (
-                    <Badge variant="secondary">Exempt</Badge>
+                    <Badge variant={isOn(c) ? 'success' : 'secondary'}>{isOn(c) ? 'On' : 'Off'}</Badge>
                 )
         },
-        {
-            header: 'Applies',
-            cell: (c) => {
-                // Module-managed items only produce lines from their own approved records.
-                const locked = !!c.managed_by && !c.statutory;
-                return (
-                    <div className="flex items-center gap-2">
-                        {canManage ? <Switch checked={c.is_active !== false} disabled={locked || setActive.isPending} onChange={(next) => setActive.mutate({ id: c.id, active: next })} /> : null}
-                        <span className="text-xs text-muted-foreground">{c.is_active === false ? 'Off' : 'On'}</span>
-                    </div>
-                );
-            }
-        }
+        ...(canManage
+            ? [
+                  {
+                      header: '',
+                      ...right,
+                      cell: (c: PayrollComponent) => (
+                          <div className="flex justify-end gap-1">
+                              {canRestore(c) && (
+                                  <IconButton label="Back to the platform default" onClick={() => setRestoring(c)}>
+                                      <RotateCcw className="size-4" />
+                                  </IconButton>
+                              )}
+                              {!c.statutory && (
+                                  <IconButton label={`Edit ${c.name}`} onClick={() => setEditing(c)}>
+                                      <Pencil className="size-4" />
+                                  </IconButton>
+                              )}
+                              {!c.is_platform && (
+                                  <IconButton label={`Delete ${c.name}`} onClick={() => setDeleting(c)}>
+                                      <Trash2 className="size-4 text-destructive" />
+                                  </IconButton>
+                              )}
+                          </div>
+                      )
+                  }
+              ]
+            : [])
+    ];
+
+    const print: PrintColumn<PayrollComponent>[] = [
+        { header: 'Name', text: (c) => c.name, width: 1.5 },
+        { header: 'Description', text: (c) => c.description, width: 2 },
+        { header: isDeduction ? "The employee's part" : 'How much', text: valueOf, width: 1.4 },
+        ...(isDeduction ? [{ header: "The employer's part", text: employerPartOf, width: 1.2 }] : [{ header: 'Tax', text: taxLabel, width: 1.2 }]),
+        { header: 'Given to', text: givenTo, width: 1.1 },
+        { header: 'Months', text: monthsOf },
+        { header: 'Source', text: (c) => sourceLabel(c.source, c.is_platform) },
+        { header: 'On', text: (c) => (isOn(c) ? 'On' : 'Off'), width: 0.5 }
     ];
 
     return (
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader title="Payroll Settings" subtitle="Components, loans, formulas & statutory rates" />
             <Tabs tabs={tabs} active={active} onChange={onChange} />
-            <p className="text-sm text-muted-foreground">
-                Platform defaults apply to every organisation. Statutory items are on by default; switch on the others your organisation pays. Editing a platform default saves your own values over it, and restoring brings the platform values back.
-            </p>
-            <CrudManager
-                canDelete={(c) => !c.is_platform}
-                editTitle={(c) => (c.is_platform ? `Customise ${c.name}` : `Edit ${entityLabel}`)}
-                rowActions={(c) =>
-                    canRevert(c) ? (
-                        <PermissionGate permission={['hrm.payroll.manage', 'change_payrollcomponents']}>
-                            <IconButton label="Restore platform default" onClick={() => revert.mutate(c.id)} disabled={revert.isPending}>
-                                <RotateCcw className="size-4" />
-                            </IconButton>
-                        </PermissionGate>
-                    ) : null
+            <p className="text-sm text-muted-foreground">Switch on what your company uses. Your changes to a platform default count for your company only, and you can go back to the default at any time.</p>
+
+            <FilteredTable
+                filters={filters}
+                fields={FIELDS}
+                noun={noun}
+                query={query}
+                print={{ title: category, columns: print, load: async (values) => matching(values as FilterValues) }}
+                actions={
+                    canManage && (
+                        <Button size="sm" onClick={() => setEditing('new')}>
+                            <Plus className="mr-1.5 size-4" /> Add {noun}
+                        </Button>
+                    )
                 }
-                rows={rows}
                 columns={columns}
-                fields={fieldsFor(category)}
-                isLoading={isLoading}
-                error={error}
-                onRetry={refetch}
-                entityLabel={entityLabel}
-                perms={{
-                    add: 'add_payrollcomponents',
-                    change: 'change_payrollcomponents',
-                    delete: 'delete_payrollcomponents'
-                }}
-                toForm={(c) => ({
-                    name: c?.name ?? '',
-                    amount: c?.amount ?? '',
-                    percentage: c?.percentage ?? '',
-                    employer_amount: c?.employer_amount ?? '',
-                    employer_percentage: c?.employer_percentage ?? '',
-                    registration_no: c?.registration_no ?? '',
-                    checkoff: c?.checkoff ?? true,
-                    mode: c?.mode ?? '',
-                    non_cash: c?.non_cash ?? false,
-                    unit_type: c?.unit_type ?? '',
-                    unit_rate: c?.unit_rate ?? '',
-                    quantity: c?.quantity ?? '',
-                    is_taxable: c?.is_taxable ?? false,
-                    taxable_status: c?.taxable_status ?? (c?.is_taxable ? 'taxable' : 'nontaxable'),
-                    is_active: c?.is_active ?? true,
-                    effective_from: c?.effective_from ?? '',
-                    effective_to: c?.effective_to ?? '',
-                    description: c?.description ?? ''
-                })}
-                onSave={({ id, data }, done) => save.mutate({ id, data: data as Partial<PayrollComponent> }, { onSuccess: done })}
-                onDelete={(id, done) => del.mutate(id, { onSuccess: done })}
-                saving={save.isPending}
-                deleting={del.isPending}
+                rowKey={(c) => c.id}
+                emptyTitle={`No ${noun}s`}
+            />
+
+            {editing && <PayComponentDialog key={editing === 'new' ? 'new' : editing.id} category={category} component={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+
+            <ConfirmDialog
+                open={!!restoring}
+                title={`Go back to the platform default of ${restoring?.name ?? ''}?`}
+                description={restoring && `What your company changed is dropped, and it is switched ${restoring.default_active ? 'on' : 'off'} as the platform has it.`}
+                confirmLabel="Use the default"
+                loading={restore.isPending}
+                onCancel={() => setRestoring(null)}
+                onConfirm={() => restoring && restore.mutate(restoring.id, { onSettled: () => setRestoring(null) })}
+            />
+            <ConfirmDialog
+                open={!!deleting}
+                title={`Delete ${deleting?.name ?? ''}?`}
+                description="Payslips that already have it stay as they are."
+                confirmLabel="Delete"
+                destructive
+                loading={remove.isPending}
+                onCancel={() => setDeleting(null)}
+                onConfirm={() => deleting && remove.mutate(deleting.id, { onSettled: () => setDeleting(null) })}
             />
         </div>
     );

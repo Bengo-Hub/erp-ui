@@ -3,14 +3,14 @@
 import { Lock, Scale } from 'lucide-react';
 import { useState } from 'react';
 
-import { PermissionGate } from '@/components/auth/permission-gate';
 import { Badge, Button } from '@/components/ui/base';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, Input, Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { Tabs } from '@/components/ui/tabs';
-import { useDeductionLimits, useDeductions, useSetDeductionLimits } from '@/hooks/use-payroll-settings';
-import { normalizeList } from '@/lib/api/drf';
-import { type DeductionLimitsDoc, type PayrollComponent } from '@/lib/api/payroll-settings';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
+import { useDeductionLimits, usePayComponents, useSetDeductionLimits } from '@/hooks/use-payroll-settings';
+import { type DeductionLimitsDoc } from '@/lib/api/payroll-settings';
 
 import { usePayrollSettingsTabs } from '../_tabs';
 
@@ -29,8 +29,6 @@ const asPercent = (share: string | undefined) => {
 
 /** Statutory deductions: always taken first and in full, not a setting. */
 const STATUTORY = ['PAYE', 'NSSF', 'SHIF', 'Housing Levy'];
-/** Codes payroll manages itself or that are statutory: not candidates for the by-law list. */
-const NOT_LISTED = ['paye', 'nssf', 'shif', 'housing_levy', 'nita', 'loans', 'advances', 'loss_damages', 'staff_purchase'];
 
 const ORDER: { title: string; text: string }[] = [
     { title: 'Statutory and required by law', text: 'PAYE, NSSF, SHIF, Housing Levy and the deductions marked here. Always taken in full.' },
@@ -41,8 +39,10 @@ const ORDER: { title: string; text: string }[] = [
 export default function DeductionLimitsPage() {
     const { tabs, active, onChange } = usePayrollSettingsTabs('limits');
     const limits = useDeductionLimits();
-    const deductions = useDeductions({ limit: 200 });
+    const deductions = usePayComponents('Deductions');
     const save = useSetDeductionLimits();
+    const canManage = useAppPermissions().hasPermission('hrm.payroll.manage');
+    const [resetting, setResetting] = useState(false);
     // Only what the user has edited; anything untouched shows the organisation's saved value.
     const [edits, setEdits] = useState<{ maxShare?: string; loanShare?: string; byLaw?: string[] }>({});
 
@@ -54,7 +54,8 @@ export default function DeductionLimitsPage() {
     const byLaw = edits.byLaw ?? own?.by_law ?? null;
     const dirty = Object.keys(edits).length > 0;
 
-    const optIn = normalizeList<PayrollComponent>(deductions.data as PayrollComponent[] | undefined).results.filter((c) => c.code && !NOT_LISTED.includes(c.code));
+    // Statutory deductions always come first, and payroll orders its own recoveries itself.
+    const optIn = (deductions.data ?? []).filter((c) => c.code && !c.statutory && !c.managed_by);
     const listInForce = byLaw ?? effective?.by_law ?? [];
     const toggle = (code: string, on: boolean) => {
         const next = new Set(listInForce);
@@ -117,13 +118,13 @@ export default function DeductionLimitsPage() {
                                 </div>
                                 <Field label="All deductions" help="A decimal (0.6667) or a ratio (2/3). Empty follows the platform.">
                                     <div className="flex items-center gap-2">
-                                        <Input value={maxShare} placeholder={platform?.max_share ?? '2/3'} onChange={(e) => setEdits((x) => ({ ...x, maxShare: e.target.value }))} />
+                                        <Input value={maxShare} disabled={!canManage} placeholder={platform?.max_share ?? '2/3'} onChange={(e) => setEdits((x) => ({ ...x, maxShare: e.target.value }))} />
                                         {source('max_share')}
                                     </div>
                                 </Field>
                                 <Field label="Employer loans" help="Share of the wages left after the other deductions.">
                                     <div className="flex items-center gap-2">
-                                        <Input value={loanShare} placeholder={platform?.loan_share ?? '1/2'} onChange={(e) => setEdits((x) => ({ ...x, loanShare: e.target.value }))} />
+                                        <Input value={loanShare} disabled={!canManage} placeholder={platform?.loan_share ?? '1/2'} onChange={(e) => setEdits((x) => ({ ...x, loanShare: e.target.value }))} />
                                         {source('loan_share')}
                                     </div>
                                 </Field>
@@ -174,7 +175,7 @@ export default function DeductionLimitsPage() {
                                                 className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm transition-colors ${on ? 'border-primary/40 bg-primary/5' : 'border-border'}`}
                                             >
                                                 <span>{c.name ?? c.code}</span>
-                                                <Switch checked={on} onChange={(v) => toggle(c.code as string, v)} />
+                                                <Switch checked={on} disabled={!canManage} onChange={(v) => toggle(c.code as string, v)} />
                                             </div>
                                         );
                                     })}
@@ -183,23 +184,26 @@ export default function DeductionLimitsPage() {
                         </section>
                     </div>
 
-                    <PermissionGate permission={['hrm.payroll.manage']}>
+                    {canManage && (
                         <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-card p-3">
                             {dirty ? <span className="mr-auto text-xs text-muted-foreground">Unsaved changes</span> : null}
-                            <Button
-                                variant="outline"
-                                disabled={save.isPending}
-                                onClick={() => {
-                                    if (window.confirm('Use the platform defaults for every deduction limit?')) save.mutate({}, { onSuccess: () => setEdits({}) });
-                                }}
-                            >
+                            <Button variant="outline" disabled={save.isPending} onClick={() => setResetting(true)}>
                                 Use platform defaults
                             </Button>
                             <Button disabled={save.isPending || !dirty} onClick={submit}>
                                 {save.isPending ? 'Saving…' : 'Save'}
                             </Button>
                         </div>
-                    </PermissionGate>
+                    )}
+                    <ConfirmDialog
+                        open={resetting}
+                        title="Use the platform defaults?"
+                        description="Your own limits and your own list of deductions taken in full are dropped."
+                        confirmLabel="Use the defaults"
+                        loading={save.isPending}
+                        onCancel={() => setResetting(false)}
+                        onConfirm={() => save.mutate({}, { onSuccess: () => setEdits({}), onSettled: () => setResetting(false) })}
+                    />
                 </>
             )}
         </div>

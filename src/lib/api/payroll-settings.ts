@@ -46,7 +46,6 @@ export interface PayrollComponent {
     unit_rate?: string | number;
     quantity?: string | number;
     registration_no?: string;
-    checkoff?: boolean;
     /** Which of amount, percentage and unit rate counts. */
     calculation?: 'amount' | 'percentage' | 'units';
     /** everyone = everybody on the payroll has it; chosen = only the people it is given to. */
@@ -213,27 +212,19 @@ export interface Relief {
 
 const COMPONENTS = `${PS}/payroll-components`;
 
-/** Build a category-scoped component CRUD (Earnings/Deductions/Benefits). */
-function componentCrud(category: ComponentCategory) {
-    return {
-        list: (params?: ListParams) =>
-            apiClient.get<Paginated<PayrollComponent> | PayrollComponent[]>(`${COMPONENTS}/`, {
-                ...params,
-                category
-            }),
-        get: (id: number | string) => apiClient.get<PayrollComponent>(`${COMPONENTS}/${id}/`),
-        create: (data: Partial<PayrollComponent>) => apiClient.post<PayrollComponent>(`${COMPONENTS}/`, { ...data, category }),
-        update: (id: number | string, data: Partial<PayrollComponent>) => apiClient.put<PayrollComponent>(`${COMPONENTS}/${id}/`, { ...data, category }),
-        remove: (id: number | string) => apiClient.delete<void>(`${COMPONENTS}/${id}/`)
-    };
-}
+const scope = (forAll: boolean) => (forAll ? '?scope=platform' : '');
 
-export const earningsApi = componentCrud('Earnings');
-export const deductionsApi = componentCrud('Deductions');
-export const benefitsApi = componentCrud('Benefits');
-
+/**
+ * Earnings, deductions and benefits. With `forAll` a call reads or changes the platform default itself,
+ * which every company without its own values follows (platform owners only). A field that is not sent
+ * stays as it is; one that is sent empty is cleared.
+ */
 export const componentsApi = {
-    listAll: (params?: ListParams) => apiClient.get<Paginated<PayrollComponent> | PayrollComponent[]>(`${COMPONENTS}/`, params),
+    list: (params?: ListParams & { category?: ComponentCategory; active?: 'true' }) => apiClient.get<Paginated<PayrollComponent> | PayrollComponent[]>(COMPONENTS, params),
+    get: (id: number | string, forAll = false) => apiClient.get<PayrollComponent>(`${COMPONENTS}/${id}${scope(forAll)}`),
+    create: (data: Partial<PayrollComponent>, forAll = false) => apiClient.post<PayrollComponent>(`${COMPONENTS}${scope(forAll)}`, data),
+    update: (id: number | string, data: Partial<PayrollComponent>, forAll = false) => apiClient.put<PayrollComponent>(`${COMPONENTS}/${id}${scope(forAll)}`, data),
+    remove: (id: number | string) => apiClient.delete<void>(`${COMPONENTS}/${id}`),
     /** Switch a component on or off for the organisation (opt-in items, statutory toggles, own). */
     setActive: (id: number | string, is_active: boolean) => apiClient.post<PayrollComponent>(`${COMPONENTS}/${id}/activation`, { is_active }),
     /** Drop the organisation's changes to a platform component. */
@@ -317,7 +308,7 @@ export const formulasApi = {
     get: (id: number | string) => apiClient.get<Formula>(`${PS}/formulas/${id}/`),
     create: (data: Partial<Formula>) => apiClient.post<Formula>(`${PS}/formulas/`, data),
     /** `forAll` changes the platform formula itself, for every company without its own version (platform owners only). */
-    update: (id: number | string, data: Partial<Formula>, forAll = false) => apiClient.put<Formula>(`${PS}/formulas/${id}${forAll ? '?scope=platform' : ''}`, data),
+    update: (id: number | string, data: Partial<Formula>, forAll = false) => apiClient.put<Formula>(`${PS}/formulas/${id}${scope(forAll)}`, data),
     remove: (id: number | string) => apiClient.delete<void>(`${PS}/formulas/${id}/`),
     byType: (type: string, params?: ListParams) => apiClient.get<Paginated<Formula> | Formula[]>(`${PS}/formulas/`, { ...params, type }),
     reliefStatus: (relief_type: string) => apiClient.get<ReliefStatus>(`${PS}/formulas/relief-status/`, { relief_type }),

@@ -3,13 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { normalizeList, type ListParams, type Paginated } from '@/lib/api/drf';
+import { makeResourceHooks } from '@/hooks/use-crud-resource';
+import { normalizeList } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
 import {
-    benefitsApi,
+    type ComponentCategory,
     componentsApi,
-    deductionsApi,
-    earningsApi,
     employeeComponentsApi,
     type EmployeeComponentInput,
     formulasApi,
@@ -30,58 +29,52 @@ import {
     type PayrollComponent
 } from '@/lib/api/payroll-settings';
 
-interface CrudApi<T> {
-    list: (params?: ListParams) => Promise<Paginated<T> | T[]>;
-    create: (data: Partial<T>) => Promise<T>;
-    update: (id: number | string, data: Partial<T>) => Promise<T>;
-    remove: (id: number | string) => Promise<void>;
+/** What shows components: the settings, and the page of each person. */
+const COMPONENT_KEYS = ['pay-components', 'employee-components'];
+
+/** Every earning, deduction or benefit the company sees: the platform's and its own, in one answer. */
+export function usePayComponents(category: ComponentCategory) {
+    return useQuery({
+        queryKey: ['pay-components', category],
+        queryFn: () => componentsApi.list({ category, limit: 500 }),
+        select: (data) => normalizeList<PayrollComponent>(data).results
+    });
 }
 
-function makeCrudHooks<T extends { id: number | string }>(key: string, api: CrudApi<T>, label: string) {
-    function useList(params?: ListParams) {
-        return useQuery({ queryKey: [key, 'list', params ?? {}], queryFn: () => api.list(params) });
-    }
-    function useSave() {
-        const qc = useQueryClient();
-        return useMutation({
-            mutationFn: ({ id, data }: { id?: number | string; data: Partial<T> }) => (id ? api.update(id, data) : api.create(data)),
-            onSuccess: (_r, v) => {
-                qc.invalidateQueries({ queryKey: [key] });
-                toast.success(v.id ? `${label} updated` : `${label} created`);
-            },
-            onError: (e) => toast.error(extractApiError(e, `Failed to save ${label.toLowerCase()}`))
-        });
-    }
-    function useRemove() {
-        const qc = useQueryClient();
-        return useMutation({
-            mutationFn: (id: number | string) => api.remove(id),
-            onSuccess: () => {
-                qc.invalidateQueries({ queryKey: [key] });
-                toast.success(`${label} deleted`);
-            },
-            onError: (e) => toast.error(extractApiError(e, `Failed to delete ${label.toLowerCase()}`))
-        });
-    }
-    return { useList, useSave, useRemove };
+/** The platform's own values of a component, for a change that reaches all companies. */
+export function usePlatformComponent(id: number | string | undefined, enabled: boolean) {
+    return useQuery({
+        queryKey: ['pay-components', 'platform', id],
+        queryFn: () => componentsApi.get(id!, true),
+        enabled: enabled && !!id
+    });
 }
 
-const earnings = makeCrudHooks<PayrollComponent>('pay-earnings', earningsApi, 'Earning');
-export const useEarnings = earnings.useList;
-export const useSaveEarning = earnings.useSave;
-export const useDeleteEarning = earnings.useRemove;
+export function useSavePayComponent() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, data, forAll }: { id?: number | string; data: Partial<PayrollComponent>; forAll?: boolean }) => (id ? componentsApi.update(id, data, forAll) : componentsApi.create(data, forAll)),
+        onSuccess: (saved, v) => {
+            COMPONENT_KEYS.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            toast.success(v.forAll ? `${saved.name} saved for all companies` : `${saved.name} saved`);
+        },
+        onError: (e) => toast.error(extractApiError(e, 'The component could not be saved'))
+    });
+}
 
-const deductions = makeCrudHooks<PayrollComponent>('pay-deductions', deductionsApi, 'Deduction');
-export const useDeductions = deductions.useList;
-export const useSaveDeduction = deductions.useSave;
-export const useDeleteDeduction = deductions.useRemove;
+export function useDeletePayComponent() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number | string) => componentsApi.remove(id),
+        onSuccess: () => {
+            COMPONENT_KEYS.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            toast.success('Component deleted');
+        },
+        onError: (e) => toast.error(extractApiError(e, 'The component could not be deleted'))
+    });
+}
 
-const benefits = makeCrudHooks<PayrollComponent>('pay-benefits', benefitsApi, 'Benefit');
-export const useBenefits = benefits.useList;
-export const useSaveBenefit = benefits.useSave;
-export const useDeleteBenefit = benefits.useRemove;
-
-const loans = makeCrudHooks<Loan>('pay-loans', loansApi, 'Loan');
+const loans = makeResourceHooks<Loan>('pay-loans', loansApi, 'Loan');
 export const useLoans = loans.useList;
 export const useSaveLoan = loans.useSave;
 export const useDeleteLoan = loans.useRemove;
@@ -106,14 +99,24 @@ export function useLoanRecoveries(id: string | null) {
     });
 }
 
-const loanTypes = makeCrudHooks<LoanType>('pay-loan-types', loanTypesApi, 'Loan type');
+const loanTypes = makeResourceHooks<LoanType>('pay-loan-types', loanTypesApi, 'Loan type');
 export const useLoanTypes = loanTypes.useList;
 export const useSaveLoanType = loanTypes.useSave;
-export const useDeleteLoanType = loanTypes.useRemove;
 
-const formulas = makeCrudHooks<Formula>('pay-formulas', formulasApi, 'Formula');
+/** Deletes a loan type. The page shows why it cannot be deleted, so nothing is said here. */
+export function useDeleteLoanType() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number | string) => loanTypesApi.remove(id),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['pay-loan-types'] });
+            toast.success('Loan type deleted');
+        }
+    });
+}
+
+const formulas = makeResourceHooks<Formula>('pay-formulas', formulasApi, 'Formula');
 export const useFormulas = formulas.useList;
-export const useSaveFormula = formulas.useSave;
 export const useDeleteFormula = formulas.useRemove;
 
 /** Full formula detail (bands + split) for the band/tier editor. */
@@ -140,8 +143,6 @@ export function useSaveFormulaDetail() {
 }
 
 // ---- Platform defaults: switch on/off, customise, revert ----
-
-const COMPONENT_KEYS = ['pay-components', 'pay-earnings', 'pay-deductions', 'pay-benefits', 'employee-components'];
 
 /** Switch a payroll component on or off for the organisation. */
 export function useSetComponentActive() {
@@ -360,7 +361,7 @@ export function useDeleteEmployeeComponent(employeeId: number | string) {
 export function useAssignableComponents() {
     return useQuery({
         queryKey: ['pay-components', 'assignable'],
-        queryFn: () => componentsApi.listAll({ active: 'true', limit: 200 }),
+        queryFn: () => componentsApi.list({ active: 'true', limit: 500 }),
         select: (data) => normalizeList<PayrollComponent>(data).results.filter((c) => c.assignable)
     });
 }
