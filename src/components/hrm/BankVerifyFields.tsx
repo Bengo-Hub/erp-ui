@@ -57,6 +57,13 @@ export function BankVerifyFields({ bankName, bankCode, accountNumber, accountNam
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
 
+  // An account saved before codes were kept has a name only: find its code by that name.
+  const named = useMemo(() => (bankCode ? undefined : banks.find((b) => b.name.toLowerCase() === bankName.trim().toLowerCase())), [banks, bankCode, bankName]);
+  useEffect(() => {
+    if (named) onChange({ bank_code: named.code });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [named]);
+
   async function verify() {
     setNote(null);
     setVerified(false);
@@ -94,7 +101,7 @@ export function BankVerifyFields({ bankName, bankCode, accountNumber, accountNam
               onChange({ bank_code: e.target.value, bank_name: b?.name ?? "" });
             }}
           >
-            <option value="">Select bank…</option>
+            <option value="">{bankCode ? "Select bank…" : bankName || "Select bank…"}</option>
             {banks.map((b) => (
               <option key={b.code} value={b.code}>
                 {b.name}

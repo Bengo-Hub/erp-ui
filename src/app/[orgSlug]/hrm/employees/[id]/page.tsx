@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowLeft, DoorOpen, Pencil, UserCheck } from 'lucide-react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
@@ -54,7 +54,9 @@ export default function EmployeeProfilePage() {
     const orgSlug = params?.orgSlug as string;
     // Employee ids are UUID strings in erp-api — keep as-is (do not Number()).
     const id = params?.id as string;
-    const [tab, setTab] = useState('overview');
+    // The address may name the tab: ?tab=bank.
+    const asked = useSearchParams().get('tab');
+    const [tab, setTab] = useState(() => (TABS.some((t) => t.key === asked) ? asked! : 'overview'));
     const [editOpen, setEditOpen] = useState(false);
     const [exitOpen, setExitOpen] = useState(false);
     const [confirmReinstate, setConfirmReinstate] = useState(false);

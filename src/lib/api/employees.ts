@@ -62,7 +62,10 @@ export interface EmployeeBankAccount {
     id: number;
     employee?: number;
     bank_name?: string;
+    /** Clearing codes of the bank (two digits) and the branch (three), for bank payment files. */
+    bank_code?: string;
     branch_name?: string;
+    branch_code?: string;
     account_number?: string;
     account_name?: string;
     is_primary?: boolean;
