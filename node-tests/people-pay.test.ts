@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { lastPayrollMonth, payrollMonths } from '../src/lib/payroll-month.ts';
+import { isSameMonth, lastPayrollMonth, payrollMonths } from '../src/lib/payroll-month.ts';
 import { deducted, peoplePay } from '../src/lib/people-pay.ts';
 
 const person = (id: string, more = {}) => ({ id, employee_id: id, employee_name: `Demo ${id}`, employee_number: id, gross_pay: '1000.00', net_pay: '900.00', ...more });
@@ -25,6 +25,11 @@ test('a paid payslip says so', () => {
 
 test('early in a month the last payroll is the one of the month before', () => {
     assert.deepEqual(['2027-01-01', '2027-01-10', '2027-01-11', '2026-12-31'].map(lastPayrollMonth), ['2026-12', '2026-12', '2027-01', '2026-12']);
+});
+
+test('a month can be typed in words or in numbers', () => {
+    for (const typed of ['December 2026', ' december  2026 ', '2026-12']) assert.ok(isSameMonth(typed, '2026-12'), typed);
+    for (const typed of ['', 'December', 'November 2026', '2026-11', '12']) assert.ok(!isSameMonth(typed, '2026-12'), typed);
 });
 
 test('the months to choose from, the newest first', () => {

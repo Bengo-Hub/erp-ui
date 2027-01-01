@@ -30,6 +30,7 @@ import {
 import { normalizeList } from '@/lib/api/drf';
 import { approvalDecisionApi } from '@/lib/api/attendance-requests';
 import { claimPayment } from '@/lib/claim';
+import { formatMonth } from '@/lib/format';
 import { PAY_RECORD_KINDS, payRecordSaved } from '@/lib/pay-records';
 import { formatMoney } from '@/lib/utils';
 
@@ -293,6 +294,23 @@ export function useReversePayroll() {
             toast.success('Payroll reversed. Correct the payslips and submit them for approval again.');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to reverse payroll'))
+    });
+}
+
+/** Removes a run for good. */
+export function useDeletePayrollRun() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (payload: RunTarget) => payrollApi.deleteRun(payload),
+        onSuccess: ({ payslips, net_pay }, { payment_period }) => {
+            toast.success(`Payroll of ${formatMonth(payment_period)} deleted`, { description: `${payslips === 1 ? 'One payslip' : `${payslips} payslips`} with a net pay of ${formatMoney(net_pay)}. The month can be run again.` });
+        },
+        onError: (e) => toast.error(extractApiError(e, 'The payroll could not be deleted')),
+        onSettled: () => {
+            qc.invalidateQueries({ queryKey: [KEY] });
+            // The emails of these payslips are stopped with them.
+            qc.invalidateQueries({ queryKey: ['pay-emails'] });
+        }
     });
 }
 

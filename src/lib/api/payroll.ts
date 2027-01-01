@@ -220,6 +220,8 @@ export const payrollApi = {
     reject: (payload: RunTarget) => apiClient.post<{ status?: string; count?: number }>(`${PAY}/payroll/`, { command: 'reject', ...payload }),
     // Reverse a posted batch whose net pay has not gone out yet.
     reverse: (payload: RunTarget) => apiClient.post<DisburseResult>(`${PAY}/payroll/`, { command: 'reverse', ...payload }),
+    // Removes a run nobody was paid from, with all its payslips, so the month can be run fresh.
+    deleteRun: (payload: RunTarget) => apiClient.post<{ payslips: number; net_pay: string }>(`${PAY}/payroll/`, { command: 'delete_run', ...payload }),
     // Where a period's run stands and which actions are open.
     runStatus: (payload: RunTarget) => apiClient.get<PayrollRunStatus>(`${HRM}/payroll/run-status`, payload),
 
@@ -481,6 +483,8 @@ export interface PayrollRunStatus {
     can_submit: boolean;
     can_disburse: boolean;
     can_reverse: boolean;
+    /** Only for the platform owner, and only while nothing is posted or paid. */
+    can_delete?: boolean;
 }
 
 export interface DisburseResult {

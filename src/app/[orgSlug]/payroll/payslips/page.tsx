@@ -284,7 +284,7 @@ export default function PayslipsPage() {
                       {k !== "disbursed" && (
                         <PermissionGate permission={["hrm.payroll.process", "approvals.decide", "hrm.payroll.disburse"]}>
                           <IconButton
-                            label="Approve, disburse or reverse"
+                            label="Manage this payroll"
                             onClick={() => setManaged({ period: g.period.slice(0, 7), label: g.label })}
                           >
                             {k === "approved" ? (

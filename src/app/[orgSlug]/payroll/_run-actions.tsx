@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, ClipboardCheck, Send, Undo2, XCircle } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Send, Trash2, Undo2, XCircle } from 'lucide-react';
 import { useState } from 'react';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
@@ -8,9 +8,13 @@ import { BankFileButton } from '@/components/payroll/bank-file-button';
 import { ApproveSignatureDialog } from '@/components/signature/approve-signature-dialog';
 import { Badge, Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Field, Input } from '@/components/ui/form';
 import { useApprovalRequest } from '@/hooks/use-approvals';
-import { disburseStop, useDecidePayrollRun, useDisbursePayroll, usePayrollRunStatus, useReversePayroll, useSubmitPayrollApproval } from '@/hooks/use-payroll';
-import { type RunTarget } from '@/lib/api/payroll';
+import { disburseStop, useDecidePayrollRun, useDeletePayrollRun, useDisbursePayroll, usePayrollRunStatus, useReversePayroll, useSubmitPayrollApproval } from '@/hooks/use-payroll';
+import { type PayrollRunStatus, type RunTarget } from '@/lib/api/payroll';
+import { formatMonth } from '@/lib/format';
+import { isSameMonth } from '@/lib/payroll-month';
+import { useOutletFilterStore } from '@/store/outlet-filter';
 
 type Action = 'submit' | 'approve' | 'reject' | 'disburse' | 'reverse';
 
@@ -45,6 +49,38 @@ const CONFIRM: Record<Action, { title: string; body: string; label: string; dest
     }
 };
 
+/** Removes the run for good. The month is typed first, because nothing brings a deleted run back. */
+function DeleteRunDialog({ target, payslips, onClose }: { target: RunTarget; payslips: PayrollRunStatus['payslips']; onClose: () => void }) {
+    const remove = useDeletePayrollRun();
+    const outlet = useOutletFilterStore((s) => s.selectedOutlet);
+    const [typed, setTyped] = useState('');
+    const month = formatMonth(target.payment_period);
+    return (
+        <ConfirmDialog
+            open
+            title={`Delete the payroll of ${month}?`}
+            description={
+                <>
+                    <p>
+                        {payslips === 1 ? 'The payslip' : `All ${payslips} payslips`} of {month} {outlet ? `in ${outlet.name}` : 'in every outlet'} {payslips === 1 ? 'is' : 'are'} removed with {payslips === 1 ? 'its' : 'their'} lines. This cannot be undone.
+                    </p>
+                    <p className="mt-2">Loans, advances and staff purchases get back what the run had taken. Claims, piece work and final pay wait for the next run again.</p>
+                </>
+            }
+            confirmLabel="Delete payroll"
+            destructive
+            loading={remove.isPending}
+            confirmDisabled={!isSameMonth(typed, target.payment_period)}
+            onCancel={onClose}
+            onConfirm={() => remove.mutate(target, { onSettled: onClose })}
+        >
+            <Field label={`Type ${month} to go on`} htmlFor="delete-run-month">
+                <Input id="delete-run-month" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+            </Field>
+        </ConfirmDialog>
+    );
+}
+
 /**
  * The approve, disburse and reverse steps of one payroll run, driven by the run's status: each
  * action shows only when the API says it is open, behind the permission the API checks.
@@ -56,6 +92,7 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
     const disburse = useDisbursePayroll();
     const reverse = useReversePayroll();
     const [pending, setPending] = useState<Action | null>(null);
+    const [deleting, setDeleting] = useState(false);
     // Who decides, and whether that is the person looking: a named approver needs no permission.
     const request = useApprovalRequest(st?.approval_request_status === 'pending' ? st.approval_request_id : null);
 
@@ -151,6 +188,11 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
                         </Button>
                     </PermissionGate>
                 )}
+                {st.can_delete && (
+                    <Button variant="outline" onClick={() => setDeleting(true)} disabled={busy}>
+                        <Trash2 className="mr-1.5 size-4 text-destructive" /> Delete payroll
+                    </Button>
+                )}
             </div>
             {stop && !disburse.isPending && (
                 <p
@@ -173,6 +215,7 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
                 onCancel={() => setPending(null)}
                 onConfirm={run}
             />
+            {deleting && <DeleteRunDialog target={target} payslips={st.payslips} onClose={() => setDeleting(false)} />}
         </div>
     );
 }

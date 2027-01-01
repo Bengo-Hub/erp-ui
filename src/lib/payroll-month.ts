@@ -7,6 +7,12 @@ export function lastPayrollMonth(today: string): string {
     return new Date(Date.UTC(year, month - (day > 10 ? 1 : 2), 1)).toISOString().slice(0, 7);
 }
 
+/** Whether somebody typed this month (YYYY-MM), in words or in numbers. */
+export function isSameMonth(typed: string, month: string): boolean {
+    const text = typed.trim().replace(/\s+/g, ' ').toLowerCase();
+    return text === month.slice(0, 7) || text === formatMonth(month).toLowerCase();
+}
+
 /** Payroll months (YYYY-MM) to choose from, the newest first: `ahead` coming ones, this one and the eleven before it. */
 export function payrollMonths(today: string, ahead = 0): FilterOption[] {
     const [year, month] = today.split('-').map(Number);
