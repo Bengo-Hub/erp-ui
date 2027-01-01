@@ -77,8 +77,8 @@ function usePayEmailChange<V, R>(change: (vars: V) => Promise<R>, failed: string
     });
 }
 
-/** The answer is shown by the dialog that sends. */
-export const useSendPayEmails = () => usePayEmailChange(payEmailsApi.send, 'The emails could not be sent');
+/** The answer is shown by the dialog that sends. Papers with a list of their own, such as the tax cards, have their own `sender`. */
+export const useSendPayEmails = (sender = payEmailsApi.send) => usePayEmailChange(sender, 'The emails could not be sent');
 export const useSendWaitingPayEmails = () => usePayEmailChange(payEmailsApi.sendNow, 'The waiting emails could not be sent', (r) => releasedText(r.released));
 export const useHandOverPapers = () => usePayEmailChange(payEmailsApi.handOver, 'The papers could not be marked', (r) => handedOverText(r.marked));
 export const useSavePayEmailAddress = () => usePayEmailChange(payEmailsApi.setAddress, 'The address could not be saved', () => 'Address saved');

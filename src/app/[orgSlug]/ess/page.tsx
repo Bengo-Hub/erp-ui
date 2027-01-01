@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, CalendarPlus, ClipboardList, DoorOpen, FilePen, MessageSquareWarning, Receipt, Timer, Wallet, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CalendarPlus, ClipboardList, DoorOpen, FilePen, FileText, MessageSquareWarning, Receipt, Timer, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
@@ -42,7 +42,8 @@ export default function EssDashboardPage() {
     const actions: QuickAction[] = [
         { label: 'Apply for Leave', description: 'Request time off', to: '/ess/leave', icon: CalendarPlus },
         { label: 'My Leave', description: 'Requests & balances', to: '/ess/leave', icon: CalendarClock },
-        { label: 'My Payslips', description: 'Payslips and the yearly tax card (P9A)', to: '/ess/payslips', icon: Receipt },
+        { label: 'My Payslips', description: 'Every approved payslip', to: '/ess/payslips', icon: Receipt },
+        { label: 'My P9', description: 'The tax card for your yearly return', to: '/ess/p9', icon: FileText },
         { label: 'Attendance', description: 'My attendance records', to: '/hrm/attendance/records', icon: ClipboardList },
         { label: 'Request a correction', description: 'Fix a missed or wrong punch', to: '/hrm/attendance/regularisations', icon: FilePen },
         { label: 'Overtime', description: 'Ask for overtime approval', to: '/hrm/attendance/overtime-requests', icon: Timer },

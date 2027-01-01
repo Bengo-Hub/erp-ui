@@ -52,6 +52,7 @@ export const APP_MENU: MenuSection[] = [
             { label: 'Approvals', to: '/approvals', icon: ClipboardCheck },
             // Everybody's own records: no permission needed, the API answers only with theirs.
             { label: 'My Payslips', to: '/ess/payslips', icon: Receipt, feature: 'payroll' },
+            { label: 'My P9', to: '/ess/p9', icon: FileText, feature: 'payroll' },
             { label: 'My Grievances', to: '/ess/grievances', icon: MessageSquareWarning },
             { label: 'Leaving & Handover', to: '/ess/exit', icon: DoorOpen }
         ]
@@ -82,6 +83,7 @@ export const APP_MENU: MenuSection[] = [
                     { label: 'Process Payroll', to: '/payroll/process', permissions: ['hrm.payroll.process', 'hrm.payroll.manage'] },
                     { label: 'Payslips', to: '/payroll/payslips', permissions: ['hrm.payroll.view'] },
                     { label: 'Email Pay Slips', to: '/payroll/email-payslips', permissions: ['hrm.payroll.view'] },
+                    { label: 'P9 Cards', to: '/payroll/p9', permissions: ['hrm.payroll.view'] },
                     { label: 'Bank Payment Files', to: '/payroll/bank-files', permissions: ['hrm.payroll.manage'] },
                     { label: 'Casual Employees', to: '/payroll/casual-labor', permissions: ['hrm.payroll.view'] },
                     { label: 'Consultants', to: '/payroll/consultants', permissions: ['hrm.payroll.view'] },

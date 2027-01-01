@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { CountTile } from '@/components/ui/count-tile';
 import { Select } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
@@ -22,7 +23,6 @@ import { kindsIn, MONTHLY_KINDS } from '@/lib/pay-email-kinds';
 import { PAY_EMAILS_PATH, type PayEmailSettings } from '@/lib/pay-email-settings';
 import { isOpen, PAY_EMAIL_STATUSES, waitingText } from '@/lib/pay-emails';
 import { lastPayrollMonth, payrollMonths } from '@/lib/payroll-month';
-import { cn } from '@/lib/utils';
 
 import { HistoryTab } from './_history';
 import { SendTab } from './_send';
@@ -33,24 +33,6 @@ const PANEL = 'pay-emails';
 const USUAL = ['scheduled', 'sent', 'failed'];
 
 const linkClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
-
-/** A number that filters the list below it. */
-function Tile({ label, count, on, onClick }: { label: string; count?: number; on: boolean; onClick: () => void }) {
-    return (
-        <button
-            type="button"
-            aria-pressed={on}
-            onClick={onClick}
-            className={cn(
-                'min-w-28 flex-1 rounded-xl border bg-card px-4 py-3 text-left shadow-sm transition-colors hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:flex-none',
-                on ? 'border-primary ring-1 ring-primary' : 'border-border'
-            )}
-        >
-            <span className="block text-xl font-bold tabular-nums text-foreground">{count ?? '…'}</span>
-            <span className="block text-xs text-muted-foreground">{label}</span>
-        </button>
-    );
-}
 
 /** Payslips, vouchers, casual payments and exit documents by email: who still needs theirs, and what became of every email. */
 export default function EmailPayslipsPage() {
@@ -116,7 +98,7 @@ export default function EmailPayslipsPage() {
             ) : (
                 <div role="group" aria-label={`Emails ${month ? `of ${formatMonth(month)}` : 'of every month'} by status`} className="flex flex-wrap gap-2">
                     {month && (
-                        <Tile
+                        <CountTile
                             label="Not sent yet"
                             count={people.data?.data.filter(isOpen).length}
                             on={tab === 'send' && values.state === 'not_sent'}
@@ -127,7 +109,7 @@ export default function EmailPayslipsPage() {
                         const on = tab === 'history' && values.status === value;
                         return (
                             (USUAL.includes(value) || !!counts?.[value] || on) && (
-                                <Tile key={value} label={label} count={counts && (counts[value] ?? 0)} on={on} onClick={() => filter('history', { status: value }, on)} />
+                                <CountTile key={value} label={label} count={counts && (counts[value] ?? 0)} on={on} onClick={() => filter('history', { status: value }, on)} />
                             )
                         );
                     })}

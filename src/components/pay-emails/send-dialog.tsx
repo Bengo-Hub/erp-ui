@@ -8,7 +8,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/form';
 import { useSendPayEmails } from '@/hooks/use-pay-emails';
 import { useCompanyZone } from '@/hooks/use-settings';
-import { type PayEmailRef, type PayEmailResult } from '@/lib/api/pay-emails';
+import { type PayEmailOrder, type PayEmailRef, type PayEmailResult } from '@/lib/api/pay-emails';
 import { type EmailWording, kindLabel, papersText } from '@/lib/pay-email-kinds';
 import { type Addressee, leftText, leftWithTheirs, orderOf, refKey, resultText, sendingPlan, whenText } from '@/lib/pay-emails';
 import { clockAt, momentOf } from '@/lib/zone';
@@ -28,12 +28,24 @@ function namesOf(people: { name: string }[]): string {
 /**
  * Sends papers by email, now or at a chosen time. It asks before somebody gets theirs a second time, and
  * says afterwards how many emails go out and who was left out and why. `onClose` learns whether
- * anything was sent.
+ * anything was sent. `sender` is for papers that have an address of their own in the API.
  */
-export function SendPayEmailsDialog({ chosen, text = NO_TEXT, later = false, onClose }: { chosen: Addressee[]; text?: EmailWording; later?: boolean; onClose: (sent: boolean) => void }) {
+export function SendPayEmailsDialog({
+    chosen,
+    text = NO_TEXT,
+    later = false,
+    sender,
+    onClose
+}: {
+    chosen: Addressee[];
+    text?: EmailWording;
+    later?: boolean;
+    sender?: (order: PayEmailOrder) => Promise<PayEmailResult>;
+    onClose: (sent: boolean) => void;
+}) {
     const id = useId();
     const zone = useCompanyZone();
-    const send = useSendPayEmails();
+    const send = useSendPayEmails(sender);
     const [opened] = useState(() => Date.now());
     const [again, setAgain] = useState(false);
     const [clock, setClock] = useState(() => `${clockAt(opened + A_DAY, zone).slice(0, 10)}T08:00`);
