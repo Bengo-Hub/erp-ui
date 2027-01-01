@@ -71,6 +71,8 @@ function usePayEmailChange<V, R>(change: (vars: V) => Promise<R>, failed: string
         // Also after a refusal: the page was behind.
         onSettled: () => {
             qc.invalidateQueries({ queryKey: [KEY] });
+            // The list of vouchers marks the ones that were emailed.
+            qc.invalidateQueries({ queryKey: ['payroll', 'consultant-vouchers'] });
         }
     });
 }

@@ -1,148 +1,188 @@
-"use client";
+'use client';
 
-import { ArrowLeft, Mail } from "lucide-react";
-import { DataTable } from "@bengo-hub/shared-ui-lib/data-table";
-import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { Clock, Settings } from 'lucide-react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useState } from 'react';
 
-import { PermissionGate } from "@/components/auth/permission-gate";
-import { Button, Card, CardContent, CardHeader } from "@/components/ui/base";
-import { Field, Input } from "@/components/ui/form";
-import { PageHeader } from "@/components/ui/page-header";
-import { RichTextEditor } from "@/components/ui/rich-text-editor";
-import { SearchInput } from "@/components/ui/search-input";
-import { normalizeSearchTerm, useDebouncedValue } from "@bengo-hub/shared-ui-lib/search";
-import { useEmployees } from "@/hooks/use-employees";
-import { useEmailPayslips } from "@/hooks/use-payroll";
-import { normalizeList } from "@/lib/api/drf";
-import { type Employee } from "@/lib/api/employees";
+import { Button } from '@/components/ui/base';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Select } from '@/components/ui/form';
+import { PageHeader } from '@/components/ui/page-header';
+import { TabPanel, Tabs } from '@/components/ui/tabs';
+import { useAddressTab } from '@/hooks/use-address-tab';
+import { useAppPermissions } from '@/hooks/use-app-permissions';
+import { useFilters } from '@/hooks/use-filters';
+import { useInheritedValue } from '@/hooks/use-inherited-setting';
+import { usePayEmailRecipients, usePayEmailSummary, useSendWaitingPayEmails } from '@/hooks/use-pay-emails';
+import { useCompanyZone } from '@/hooks/use-settings';
+import { extractApiError } from '@/lib/api/error';
+import { formatMonth, todayISO } from '@/lib/format';
+import { kindsIn, MONTHLY_KINDS } from '@/lib/pay-email-kinds';
+import { PAY_EMAILS_PATH, type PayEmailSettings } from '@/lib/pay-email-settings';
+import { isOpen, PAY_EMAIL_STATUSES, waitingText } from '@/lib/pay-emails';
+import { lastPayrollMonth, payrollMonths } from '@/lib/payroll-month';
+import { cn } from '@/lib/utils';
 
-import { buildEmailPayslipColumns } from "./_email-payslips-columns";
+import { HistoryTab } from './_history';
+import { SendTab } from './_send';
 
-export default function EmailPayslipsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const orgSlug = params?.orgSlug as string;
+const TABS = ['send', 'history'] as const;
+const PANEL = 'pay-emails';
+/** These numbers always show. The other statuses only when there is an email with one. */
+const USUAL = ['scheduled', 'sent', 'failed'];
 
-  const [month, setMonth] = useState("");
-  const [message, setMessage] = useState(
-    "<p>Please find attached your pay slip for the month of …</p><p>Regards,<br/>Payroll</p>",
-  );
-  const [sendTime, setSendTime] = useState("");
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const debounced = useDebouncedValue(normalizeSearchTerm(search));
+const linkClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
-  const { data } = useEmployees({ page: 1, page_size: 500, search: debounced || undefined });
-  const employees = useMemo(
-    () => normalizeList<Employee>(data).results.filter((e) => e.email),
-    [data],
-  );
-  const email = useEmailPayslips();
-
-  const selectedIds = Object.keys(selected).filter((k) => selected[k]);
-  const allChecked = employees.length > 0 && employees.every((e) => selected[String(e.id)]);
-  const toggleAll = () =>
-    setSelected(allChecked ? {} : Object.fromEntries(employees.map((e) => [String(e.id), true])));
-
-  const columns = useMemo(
-    () =>
-      buildEmailPayslipColumns({
-        selected,
-        onToggle: (id) => setSelected((s) => ({ ...s, [id]: !s[id] })),
-        allChecked,
-        onToggleAll: toggleAll,
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selected, allChecked],
-  );
-
-  const submit = () => {
-    if (!month) {
-      toast.error("Choose a payroll month");
-      return;
-    }
-    if (selectedIds.length === 0) {
-      toast.error("Select at least one employee");
-      return;
-    }
-    email.mutate(
-      {
-        payment_period: month,
-        message,
-        employee_ids: selectedIds,
-        send_time: sendTime ? new Date(sendTime).toISOString() : undefined,
-      },
-      { onSuccess: () => router.push(`/${orgSlug}/payroll/payslips`) },
+/** A number that filters the list below it. */
+function Tile({ label, count, on, onClick }: { label: string; count?: number; on: boolean; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            aria-pressed={on}
+            onClick={onClick}
+            className={cn(
+                'min-w-28 flex-1 rounded-xl border bg-card px-4 py-3 text-left shadow-sm transition-colors hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:flex-none',
+                on ? 'border-primary ring-1 ring-primary' : 'border-border'
+            )}
+        >
+            <span className="block text-xl font-bold tabular-nums text-foreground">{count ?? '…'}</span>
+            <span className="block text-xs text-muted-foreground">{label}</span>
+        </button>
     );
-  };
+}
 
-  return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <Button variant="ghost" size="sm" onClick={() => router.push(`/${orgSlug}/payroll/payslips`)}>
-        <ArrowLeft className="mr-1.5 size-4" /> Back to payslips
-      </Button>
-      <PageHeader
-        title="Email Pay Slips"
-        subtitle="Mail-merge an accompanying message and attach each employee's pay slip PDF."
-      />
+/** Payslips, vouchers, casual payments and exit documents by email: who still needs theirs, and what became of every email. */
+export default function EmailPayslipsPage() {
+    const { orgSlug } = useParams<{ orgSlug: string }>();
+    const { hasPermission } = useAppPermissions();
+    const canManage = hasPermission('hrm.payroll.manage');
+    const zone = useCompanyZone();
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* 1. Accompanying message */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <h3 className="text-sm font-bold text-foreground">1. Accompanying message</h3>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <RichTextEditor value={message} onChange={setMessage} placeholder="Message to each employee…" />
-            <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-              An email is sent to each selected employee with their pay slip PDF attached. Only
-              employees with a valid email address receive their documents.
-            </p>
-          </CardContent>
-        </Card>
+    const [tab, openTab] = useAddressTab(TABS, ['month']);
+    const start = lastPayrollMonth(todayISO());
+    const { values, set } = useFilters({ month: start, status: '', state: '' });
+    // The history can show every month at once, a sending is always about one.
+    const month = tab === 'send' ? values.month || start : values.month;
+    const months = payrollMonths(todayISO(), 1);
+    if (month && !months.some((m) => m.value === month)) months.push({ value: month, label: formatMonth(month) });
 
-        {/* Batch controls */}
-        <Card>
-          <CardHeader>
-            <h3 className="text-sm font-bold text-foreground">2. Batch</h3>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Field label="Payroll Month" required>
-              <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-            </Field>
-            <Field label="Send Time" help="Leave empty to send immediately.">
-              <Input type="datetime-local" value={sendTime} onChange={(e) => setSendTime(e.target.value)} />
-            </Field>
-            <PermissionGate
-              permission={["hrm.payroll.manage"]}
-              fallback={<p className="text-sm text-muted-foreground">You can&apos;t email pay slips.</p>}
-            >
-              <Button className="w-full" onClick={submit} disabled={email.isPending}>
-                <Mail className="mr-1.5 size-4" />
-                {email.isPending ? "Queuing…" : `Email Documents (${selectedIds.length})`}
-              </Button>
-            </PermissionGate>
-          </CardContent>
-        </Card>
-      </div>
+    const setting = useInheritedValue<PayEmailSettings>(PAY_EMAILS_PATH);
+    const summary = usePayEmailSummary(month);
+    const people = usePayEmailRecipients(month, {}, !!month);
+    const counts = summary.data?.counts;
+    const notice = summary.data ? waitingText(summary.data, { now: summary.dataUpdatedAt, zone, onFinanceApproval: !!setting.data?.value.on_finance_approval }) : '';
 
-      {/* Select employees */}
-      <Card>
-        <CardHeader className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-foreground">Select Employees</h3>
-          <SearchInput value={search} onChange={setSearch} placeholder="Search employee…" className="max-w-xs" />
-        </CardHeader>
-        <CardContent className="p-0">
-          <DataTable<Employee>
-            columns={columns}
-            rows={employees}
-            rowKey={(e) => String(e.id)}
-            emptyText="No employees with email addresses found."
-          />
-        </CardContent>
-      </Card>
-    </div>
-  );
+    const [releasing, setReleasing] = useState(false);
+    const sendWaiting = useSendWaitingPayEmails();
+
+    /** Opens a tab with one filter on, or takes the filter off again. */
+    const filter = (to: (typeof TABS)[number], patch: { status: string } | { state: string }, on: boolean) => {
+        if (tab !== to) openTab(to);
+        set(on ? { status: '', state: '' } : patch);
+    };
+
+    return (
+        <div className="space-y-4 p-4 sm:p-6">
+            <PageHeader
+                title="Email Pay Slips"
+                subtitle="Payslips, vouchers, casual payments and exit documents: who still needs theirs, and what became of every email."
+                actions={
+                    <>
+                        <Select aria-label="Payroll month" className="w-44" value={month} onChange={(e) => set({ month: e.target.value })}>
+                            {tab === 'history' && <option value="">Every month</option>}
+                            {months.map((m) => (
+                                <option key={m.value} value={m.value}>
+                                    {m.label}
+                                </option>
+                            ))}
+                        </Select>
+                        {canManage && (
+                            <Link href={`/${orgSlug}/settings/payroll/pay-emails`} className={linkClass}>
+                                <Settings className="size-4" aria-hidden /> Settings
+                            </Link>
+                        )}
+                    </>
+                }
+            />
+
+            {summary.error ? (
+                <p role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+                    {extractApiError(summary.error, 'The numbers could not be loaded.')}
+                    <Button size="sm" variant="outline" onClick={() => void summary.refetch()}>
+                        Try again
+                    </Button>
+                </p>
+            ) : (
+                <div role="group" aria-label={`Emails ${month ? `of ${formatMonth(month)}` : 'of every month'} by status`} className="flex flex-wrap gap-2">
+                    {month && (
+                        <Tile
+                            label="Not sent yet"
+                            count={people.data?.data.filter(isOpen).length}
+                            on={tab === 'send' && values.state === 'not_sent'}
+                            onClick={() => filter('send', { state: 'not_sent' }, tab === 'send' && values.state === 'not_sent')}
+                        />
+                    )}
+                    {PAY_EMAIL_STATUSES.map(({ value, label }) => {
+                        const on = tab === 'history' && values.status === value;
+                        return (
+                            (USUAL.includes(value) || !!counts?.[value] || on) && (
+                                <Tile key={value} label={label} count={counts && (counts[value] ?? 0)} on={on} onClick={() => filter('history', { status: value }, on)} />
+                            )
+                        );
+                    })}
+                </div>
+            )}
+
+            <div role="status">
+                {notice && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+                        <Clock className="size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+                        <p className="min-w-0 flex-1 text-foreground">{notice}</p>
+                        {canManage &&
+                            (month ? (
+                                <Button size="sm" onClick={() => setReleasing(true)}>
+                                    Send now
+                                </Button>
+                            ) : (
+                                <span className="text-xs text-muted-foreground">Choose a month to send them now.</span>
+                            ))}
+                        {canManage && (
+                            <Link href={`/${orgSlug}/settings/payroll/pay-emails`} className={linkClass}>
+                                Settings
+                            </Link>
+                        )}
+                    </div>
+                )}
+            </div>
+
+            <Tabs
+                panel={PANEL}
+                label="Emails about pay"
+                tabs={[
+                    { key: 'send', label: 'Send' },
+                    { key: 'history', label: 'History' }
+                ]}
+                active={tab}
+                onChange={openTab}
+            />
+            <TabPanel panel={PANEL} active={tab}>
+                {tab === 'send' ? (
+                    <SendTab month={month} setting={setting} canManage={canManage} />
+                ) : (
+                    <HistoryTab month={month} kinds={setting.data ? kindsIn(setting.data.value) : MONTHLY_KINDS} canManage={canManage} />
+                )}
+            </TabPanel>
+
+            <ConfirmDialog
+                open={releasing}
+                title={`Send the waiting emails of ${formatMonth(month)} now?`}
+                description={`${notice} After this they all go out at once.`}
+                confirmLabel="Send now"
+                loading={sendWaiting.isPending}
+                onCancel={() => setReleasing(false)}
+                onConfirm={() => sendWaiting.mutate(month, { onSettled: () => setReleasing(false) })}
+            />
+        </div>
+    );
 }

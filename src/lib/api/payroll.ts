@@ -225,9 +225,6 @@ export const payrollApi = {
 
     taskStatus: (taskId: string) => apiClient.get<{ state?: string; progress?: number; status?: string; result?: unknown }>(`${HRM}/payroll/task_status/`, { task_id: taskId }),
 
-    // Payslip emailing
-    emailPayslips: (data: Record<string, unknown>) => apiClient.post<{ status?: string }>(`${HRM}/payroll/email-payslips`, data),
-
     // Labour cost by project for a payroll month (the payroll event's allocation rules).
     labourCost: (month: string) => apiClient.get<LabourCostReport>(`${HRM}/payroll/labour-cost`, { month }),
 
@@ -270,8 +267,7 @@ export const payrollApi = {
     createConsultantVoucher: (data: ConsultantVoucherInput) => apiClient.post<ConsultantVoucher>(`${PAY}/consultant-vouchers`, data),
     approveConsultantVoucher: (id: number | string) => apiClient.post<ConsultantVoucher>(`${PAY}/consultant-vouchers/${id}/approve`, {}),
     deleteConsultantVoucher: (id: number | string) => apiClient.delete<void>(`${PAY}/consultant-vouchers/${id}`),
-    consultantVoucherPdf: (id: number | string) => apiClient.getBlob(`${PAY}/consultant-vouchers/${id}/pdf`, `voucher_${id}.pdf`),
-    emailConsultantVouchers: (data: { ids: (number | string)[]; message?: string }) => apiClient.post<{ queued: number; skipped: number }>(`${PAY}/consultant-vouchers/email`, data)
+    consultantVoucherPdf: (id: number | string) => apiClient.getBlob(`${PAY}/consultant-vouchers/${id}/pdf`, `voucher_${id}.pdf`)
 };
 
 /** Which projects pay for whom. The list comes in one answer, without pages. */

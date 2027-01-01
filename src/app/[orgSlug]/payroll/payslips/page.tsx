@@ -191,7 +191,7 @@ export default function PayslipsPage() {
                     </button>
                     <button
                       className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
-                      onClick={() => { setMenuOpen(false); router.push(`/${orgSlug}/payroll/email-payslips`); }}
+                      onClick={() => { setMenuOpen(false); router.push(`/${orgSlug}/payroll/email-payslips${period ? `?month=${period}` : ""}`); }}
                     >
                       <Mail className="size-4" /> Email Pay Slips
                     </button>

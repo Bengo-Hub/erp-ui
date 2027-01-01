@@ -114,7 +114,7 @@ export const payEmailsApi = {
     preview: (input: PayEmailPreviewInput) => apiClient.post<WrittenPayEmail>(`${BASE}/preview`, input),
     /** Lets everything that waits for a month go. */
     sendNow: (payment_period: string) => apiClient.post<{ released: number }>(`${BASE}/send-now`, { payment_period }),
-    handOver: (items: PayEmailRef[]) => apiClient.post<{ marked: number }>(`${BASE}/handed-over`, { items }),
+    handOver: (papers: PayEmailRef[]) => apiClient.post<{ marked: number }>(`${BASE}/handed-over`, { items: papers.map(({ kind, id }) => ({ kind, id })) }),
     setAddress: ({ kind, id, email }: PayEmailRef & { email: string }) => apiClient.put<{ email: string }>(`${BASE}/address`, { kind, id, email }),
     cancel: (id: string) => apiClient.post<{ status: PayEmailStatus }>(`${BASE}/${id}/cancel`, {}),
     resend: (id: string) => apiClient.post<PayEmailResult>(`${BASE}/${id}/resend`, {})

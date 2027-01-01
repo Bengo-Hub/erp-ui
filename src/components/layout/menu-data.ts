@@ -81,7 +81,7 @@ export const APP_MENU: MenuSection[] = [
                 children: [
                     { label: 'Process Payroll', to: '/payroll/process', permissions: ['hrm.payroll.process', 'hrm.payroll.manage'] },
                     { label: 'Payslips', to: '/payroll/payslips', permissions: ['hrm.payroll.view'] },
-                    { label: 'Email Pay Slips', to: '/payroll/email-payslips', permissions: ['hrm.payroll.manage', 'hrm.payroll.process'] },
+                    { label: 'Email Pay Slips', to: '/payroll/email-payslips', permissions: ['hrm.payroll.view'] },
                     { label: 'Bank Payment Files', to: '/payroll/bank-files', permissions: ['hrm.payroll.manage'] },
                     { label: 'Casual Employees', to: '/payroll/casual-labor', permissions: ['hrm.payroll.view'] },
                     { label: 'Consultants', to: '/payroll/consultants', permissions: ['hrm.payroll.view'] },

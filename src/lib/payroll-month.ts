@@ -1,6 +1,12 @@
 import type { FilterOption } from './filters.ts';
 import { formatMonth } from './format.ts';
 
+/** The month people were last paid for: until the 10th that is the month before. */
+export function lastPayrollMonth(today: string): string {
+    const [year, month, day] = today.split('-').map(Number);
+    return new Date(Date.UTC(year, month - (day > 10 ? 1 : 2), 1)).toISOString().slice(0, 7);
+}
+
 /** Payroll months (YYYY-MM) to choose from, the newest first: `ahead` coming ones, this one and the eleven before it. */
 export function payrollMonths(today: string, ahead = 0): FilterOption[] {
     const [year, month] = today.split('-').map(Number);

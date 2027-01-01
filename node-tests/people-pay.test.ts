@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { payrollMonths } from '../src/lib/payroll-month.ts';
+import { lastPayrollMonth, payrollMonths } from '../src/lib/payroll-month.ts';
 import { deducted, peoplePay } from '../src/lib/people-pay.ts';
 
 const person = (id: string, more = {}) => ({ id, employee_id: id, employee_name: `Demo ${id}`, employee_number: id, gross_pay: '1000.00', net_pay: '900.00', ...more });
@@ -21,6 +21,10 @@ test('the payslip counts once there is one', () => {
 test('a paid payslip says so', () => {
     const [p] = peoplePay([person('a')], [{ id: 's1', employee_id: 'a', gross_pay: '1', net_pay: '1', status: 'approved', payment_status: 'paid' }]);
     assert.equal(p.note, 'Paid');
+});
+
+test('early in a month the last payroll is the one of the month before', () => {
+    assert.deepEqual(['2027-01-01', '2027-01-10', '2027-01-11', '2026-12-31'].map(lastPayrollMonth), ['2026-12', '2026-12', '2027-01', '2026-12']);
 });
 
 test('the months to choose from, the newest first', () => {

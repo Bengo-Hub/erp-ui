@@ -69,8 +69,11 @@ export function sortedKinds(kinds: Iterable<PayEmailKind>): PayEmailKind[] {
     return [...Object.keys(KINDS).filter((k) => found.has(k)), ...[...found].filter((k) => !KINDS[k])];
 }
 
+/** Whether a paper belongs to a year, and is never among those of a month. */
+export const isYearly = (kind: PayEmailKind) => !!KINDS[kind]?.yearly;
+
 /** What somebody can get for a month. */
-export const MONTHLY_KINDS = Object.keys(KINDS).filter((k) => !KINDS[k].yearly);
+export const MONTHLY_KINDS = Object.keys(KINDS).filter((kind) => !isYearly(kind));
 
 /** "9 payslips, 1 consultant voucher" */
 export const papersText = (papers: Pick<PayEmailRef, 'kind'>[]) =>

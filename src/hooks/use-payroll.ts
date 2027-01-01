@@ -296,14 +296,6 @@ export function useReversePayroll() {
     });
 }
 
-export function useEmailPayslips() {
-    return useMutation({
-        mutationFn: (data: Record<string, unknown>) => payrollApi.emailPayslips(data),
-        onSuccess: () => toast.success('Payslips queued for delivery'),
-        onError: (e) => toast.error(extractApiError(e, 'Failed to email payslips'))
-    });
-}
-
 // ---- Claims ----
 const CLAIMS = [KEY, 'claims'];
 
@@ -485,19 +477,6 @@ export function useDeleteConsultantVoucher() {
             toast.success('Voucher deleted');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to delete'))
-    });
-}
-
-export function useEmailConsultantVouchers() {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (data: { ids: (number | string)[]; message?: string }) => payrollApi.emailConsultantVouchers(data),
-        onSuccess: (r) => {
-            qc.invalidateQueries({ queryKey: [KEY, 'consultant-vouchers'] });
-            if (r.queued) toast.success(r.queued === 1 ? 'One voucher is on its way by email' : `${r.queued} vouchers are on their way by email`);
-            if (r.skipped) toast.warning(`${r.skipped === 1 ? 'One voucher was' : `${r.skipped} vouchers were`} not sent. Check that the consultant has an email address.`);
-        },
-        onError: (e) => toast.error(extractApiError(e, 'Failed to email vouchers'))
     });
 }
 

@@ -3,7 +3,9 @@
 import { PdfPreview, useDocumentPreview } from '@bengo-hub/shared-ui-lib/documents';
 import { BadgeCheck, FileText, Mail, Percent, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
+import { SendPayEmailsDialog } from '@/components/pay-emails/send-dialog';
 import { BankFileButton } from '@/components/payroll/bank-file-button';
 import { ApproveSignatureDialog } from '@/components/signature/approve-signature-dialog';
 import { Badge, Button } from '@/components/ui/base';
@@ -14,7 +16,7 @@ import { IconButton } from '@/components/ui/tooltip';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { useFilters } from '@/hooks/use-filters';
 import { useDepartmentOptions, useProjectOptions } from '@/hooks/use-option-hooks';
-import { useApproveConsultantVoucher, useConsultantVouchers, useDeleteConsultantVoucher, useEmailConsultantVouchers } from '@/hooks/use-payroll';
+import { useApproveConsultantVoucher, useConsultantVouchers, useDeleteConsultantVoucher } from '@/hooks/use-payroll';
 import { normalizeList } from '@/lib/api/drf';
 import { payrollApi, type ConsultantVoucher } from '@/lib/api/payroll';
 import { isBooked, VOUCHER_STATUSES, voucherStatusLabel } from '@/lib/consultant-voucher';
@@ -31,6 +33,7 @@ const nameOf = (v: ConsultantVoucher) => v.name || v.employee_name || '';
 const periodOf = (v: ConsultantVoucher) => (v.period ? formatMonth(v.period) : '');
 /** The rate is kept as a part of one: 0.05 is 5%. */
 const ratePercent = (v: ConsultantVoucher) => `${Number((Number(v.wht_rate || 0) * 100).toFixed(2))}%`;
+const wasEmailed = (v: ConsultantVoucher) => /sent|queued/i.test(v.email_status ?? '');
 const right = { className: 'text-right', headerClassName: 'text-right' };
 
 /** Payment vouchers for consultants outside the monthly run. */
@@ -55,7 +58,7 @@ export function ConsultantVouchers() {
 
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     // Only what is on screen is emailed, also after a filter or the page has changed.
-    const chosen = rows.filter((v) => selected.has(String(v.id))).map((v) => String(v.id));
+    const chosen = rows.filter((v) => selected.has(String(v.id)));
     const allChosen = rows.length > 0 && chosen.length === rows.length;
     const toggle = (id: string) =>
         setSelected((s) => {
@@ -70,8 +73,8 @@ export function ConsultantVouchers() {
     const [deleting, setDeleting] = useState<ConsultantVoucher | null>(null);
     const approve = useApproveConsultantVoucher();
     const remove = useDeleteConsultantVoucher();
-    const email = useEmailConsultantVouchers();
-    const { openPreview, previewProps } = useDocumentPreview();
+    const [emailing, setEmailing] = useState(false);
+    const { openPreview, previewProps } = useDocumentPreview({ onError: (message) => toast.error(message) });
     const preview = (v: ConsultantVoucher) => openPreview(() => payrollApi.consultantVoucherPdf(v.id).then((r) => r.blob), { fileName: `${v.doc_number || v.id}.pdf`, title: `Voucher for ${nameOf(v) || 'a consultant'}` });
 
     const columns: Column<ConsultantVoucher>[] = [
@@ -113,7 +116,7 @@ export function ConsultantVouchers() {
             cell: (v) => (
                 <>
                     <Badge variant={isBooked(v) ? 'success' : 'warning'}>{voucherStatusLabel(v)}</Badge>
-                    {/sent|queued/i.test(v.email_status ?? '') && <span className="mt-1 block text-xs text-muted-foreground">Emailed</span>}
+                    {wasEmailed(v) && <span className="mt-1 block text-xs text-muted-foreground">Emailed</span>}
                 </>
             )
         },
@@ -172,8 +175,8 @@ export function ConsultantVouchers() {
                                 <Button size="sm" variant="outline" onClick={() => setRatesOpen(true)}>
                                     <Percent className="mr-1.5 size-4" /> Tax rates
                                 </Button>
-                                <Button size="sm" variant="outline" disabled={!chosen.length || email.isPending} onClick={() => email.mutate({ ids: chosen }, { onSuccess: () => setSelected(new Set()) })}>
-                                    <Mail className="mr-1.5 size-4" /> {email.isPending ? 'Sending…' : `Email vouchers${chosen.length ? ` (${chosen.length})` : ''}`}
+                                <Button size="sm" variant="outline" disabled={!chosen.length} onClick={() => setEmailing(true)}>
+                                    <Mail className="mr-1.5 size-4" /> Email vouchers{chosen.length > 0 && ` (${chosen.length})`}
                                 </Button>
                                 <Button size="sm" onClick={() => setAdding(true)}>
                                     <Plus className="mr-1.5 size-4" /> Add voucher
@@ -190,6 +193,15 @@ export function ConsultantVouchers() {
 
             {adding && <VoucherDialog month={filters.values.period || todayISO().slice(0, 7)} onClose={() => setAdding(false)} />}
             {ratesOpen && <WhtRatesDialog onClose={() => setRatesOpen(false)} />}
+            {emailing && (
+                <SendPayEmailsDialog
+                    chosen={chosen.map((v) => ({ kind: 'consultant_voucher', id: String(v.id), name: nameOf(v), ...(wasEmailed(v) && { last_email: { status: 'sent' as const } }) }))}
+                    onClose={(sent) => {
+                        setEmailing(false);
+                        if (sent) setSelected(new Set());
+                    }}
+                />
+            )}
 
             <ApproveSignatureDialog
                 open={!!approving}
