@@ -52,7 +52,6 @@ Sprint 1 (auth, ApiClient, layout, RBAC, WS-capable client). Pick org-chart + ri
 - Training / recruitment screens (Sprint 2 stretch — left as stubs).
 - Editable **pay-components spreadsheet grid** (`/payroll/spreadsheet/...`) — large bespoke surface, deferred.
 - **Realtime `use-payroll-progress`** over `/ws/payroll/`: process flow currently uses request/response (`process-with-formulas` + optional `task_status`); WS progress to be wired when the socket contract is confirmed.
-- Email-payslips / scheduled-emails UI (hook `useEmailPayslips` exists; screen deferred).
 
 **Per diem for staff trips (2026-10-13)**
 - Settings, Payroll, Per diem edits the erp-api policy (`GET|PUT /hrm/payroll/per-diem-policy`): on or off, default daily rate, rates by job group, minimum trip distance, most days per claim, auto-approve. Logistics raises the claims when a staff rider finishes a trip.
@@ -72,3 +71,11 @@ Sprint 1 (auth, ApiClient, layout, RBAC, WS-capable client). Pick org-chart + ri
 - Attendance deductions: `lib/attendance-pay.ts` holds the address and the shape of the rule `/hrm/payroll-settings/attendance-pay`. With pay by attendance only late arrivals wait on the page; with a fixed pay absent days wait there too.
 - Piece output: lines the API refuses stay in the form, and the recorded ones leave it, so saving again never records a line twice.
 - Payroll settings: earnings, deductions and benefits share `components/payroll/pay-component-dialog.tsx`, loan types have `loan-type-dialog.tsx`, and the names of the formula kinds are in `formulas/_kinds.ts`.
+
+**Emails about pay (2027-01-01)**
+- Contract: `erp/erp-api/docs/pay-emails.md`. Page `/payroll/email-payslips`, settings `/settings/payroll/pay-emails`. It takes the place of the old page that only knew people on a salary; `useEmailPayslips`, `useEmailConsultantVouchers` and their two API calls are gone.
+- The people of a month come in one answer and are filtered in the browser, except by department and outlet. The history is paged by the API. Month, tab and filters stand in the address (`?tab=history&month=2026-12&status=failed`).
+- The page looks again by itself every 15 seconds only while an email is being sent or is due, and once when the next one is due (`refreshIn` in `lib/pay-emails.ts`).
+- Times are on the clock of the company, whatever zone the browser is in (`lib/zone.ts`).
+- Rules with node tests: `lib/{pay-emails,pay-email-kinds,pay-email-settings,payroll-month,casual-payment,attendance-pay}.ts`.
+- Read for this: Next.js `useSearchParams` (<https://nextjs.org/docs/app/api-reference/functions/use-search-params>), React `useEffect` (<https://react.dev/reference/react/useEffect>), WAI-ARIA tabs, modal dialog and table (<https://www.w3.org/WAI/ARIA/apg/patterns/tabs/>, <https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/>, <https://www.w3.org/WAI/ARIA/apg/patterns/table/>).

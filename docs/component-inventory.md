@@ -57,6 +57,7 @@ Chart components: `components/charts/*`.
 | `/{orgSlug}/payroll/process` | `payroll/process/page.tsx` (stepper wizard) |
 | `/{orgSlug}/payroll/payslips` | `payroll/payslips/page.tsx` |
 | `/{orgSlug}/payroll/payslips/[id]` | `payroll/payslips/[id]/page.tsx` |
+| `/{orgSlug}/payroll/email-payslips` | `payroll/email-payslips/page.tsx`: tabs Send (`_send.tsx`, `_text-panel.tsx`) and History (`_history.tsx`, `?tab=history`) |
 | `/{orgSlug}/payroll/advances`, `/payroll/losses-damages` | `payroll/{advances,losses-damages}/page.tsx`, both through `payroll/_pay-record-manager.tsx` and `components/payroll/pay-record-dialog.tsx` |
 | `/{orgSlug}/payroll/staff-purchases` | `payroll/staff-purchases/page.tsx` + `components/payroll/staff-purchase-dialog.tsx` |
 | `/{orgSlug}/payroll/casual-labor` | `payroll/casual-labor/page.tsx`: tabs for the people of the month and their payments (`?tab=payments`) |
@@ -71,6 +72,10 @@ The people tabs of casual employees and consultants share `components/payroll/pe
 The rules of each form (what is missing, what is sent, what may still change) are plain functions in
 `src/lib/{pay-records,staff-purchase,casual-payment,consultant-voucher,claim,project-allocation}.ts`,
 each with a test in `node-tests/`. Payroll **formulas** live under Settings (`/settings/payroll/formulas`).
+
+Emails about pay share `components/pay-emails/{send-dialog,letter,wording-fields,address-cell,last-email}.tsx`
+between the email page, the consultants page, the exit page and the settings card. The kinds of email and their
+texts are named in one place, `src/lib/pay-email-kinds.ts`; a kind the API adds later gets a readable name by itself.
 
 ---
 
@@ -123,7 +128,7 @@ Filters: year, month, department, region, employee, date-range. Exports stream P
 | `/{orgSlug}/security/dashboard` · `/security/backups` | `security/*/page.tsx` |
 | `/{orgSlug}/settings` (company) · `/settings/currency-time` · `/settings/branding` | `settings/*/page.tsx` |
 | `/{orgSlug}/settings/hrm/{departments,job-titles,job-groups}` | `settings/hrm/*/page.tsx` (+ `_tabs.ts`) |
-| `/{orgSlug}/settings/payroll/{earnings,deductions,benefits,loans,formulas,statutory,levies,limits,piece-rates,per-diem,final-pay}` | `settings/payroll/*/page.tsx` (+ `_component-manager.tsx`, `_tabs.ts`; the forms are `components/payroll/{pay-component-dialog,loan-type-dialog}.tsx`) |
+| `/{orgSlug}/settings/payroll/{earnings,deductions,benefits,loans,formulas,statutory,levies,limits,piece-rates,per-diem,final-pay,pay-emails}` | `settings/payroll/*/page.tsx` (+ `_component-manager.tsx`, `_tabs.ts`; the forms are `components/payroll/{pay-component-dialog,loan-type-dialog}.tsx`) |
 
 Reference-data CRUD screens share `components/crud/crud-manager.tsx` + `useCrudResource`.
 
@@ -152,6 +157,7 @@ the ERP needs no tenant page of its own.
 | Subscription | `subscription/{subscription-banner,subscription-gate}` |
 | Signatures | `signature/{approve-signature-dialog,my-signature-card,approver-signature-prompt}` + `hooks/use-signature-api` (on `@bengo-hub/shared-ui-lib/signature`) |
 | UI primitives | `ui/{base,form,dialog,confirm-dialog,data-table,page-header,tabs,states,stepper,search-input}` (on `@bengo-hub/shared-ui-lib`) |
+| Inherited settings | `settings/{inherited-setting-card,setting-fields}` + `hooks/use-inherited-setting` |
 | CRUD | `crud/crud-manager` + `hooks/use-crud-resource` |
 | Reports | `reports/{report-runner,report-filters}` |
 | Charts | `charts/*` (recharts) |

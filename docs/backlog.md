@@ -1,6 +1,22 @@
 # ERP UI Backlog
 
-**Last updated:** 2026-12-31. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
+**Last updated:** 2027-01-01. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
+
+## Done (emails about pay, 2027-01-01)
+
+- Email Pay Slips lists everybody who was paid in a month, not only people on a salary: payslips, final payslips, consultant vouchers, casual payments and exit documents. Send now, schedule, or mark as handed over. A missing address is typed in the list. The History tab shows every email with its status and reason, with filters, print, stop and send again.
+- Payroll Settings, Emails about pay: when the emails go out by themselves, for which papers, the signature and one text per kind of email with a preview. `/platform/hr` has the same card for the defaults.
+- Payroll Settings, Attendance & final pay: what a day of absence takes off the pay, also on `/platform/hr`.
+- A payroll run nobody was paid from can be deleted, if the API allows it (platform owner only). The month has to be typed first.
+- An approved casual payment without a date reads "Not paid yet". The date, the phone number and the way of paying can change until it is paid.
+- The exit page sends the certificate of service and the final payslip, and shows what became of the last email.
+- Dialogs and tabs work with the keyboard and with screen readers.
+
+Open:
+
+- These pages have not been used in a browser yet, and no email was sent from them.
+- erp-api resets an inherited setting only as a whole. "Back to the default text" therefore resets and stores the other own values again, in two calls.
+- `status`, `search` and `repeat` of casual payments, and every filter of consultant vouchers except `status`, have no effect until erp-api reads them.
 
 ## Done (payroll records, 2026-12-31)
 
@@ -49,7 +65,6 @@ Open:
 ## Payroll
 
 - Editable pay-components spreadsheet grid. Source: sprint-2 deferred.
-- Scheduled payslip emails screen. Source: sprint-2 deferred.
 - Overtime page. Source: sprint-2 scope.
 - Import column mapping for employee import. Source: sprint-2 deferred.
 - A button to record that the payments of a bank file were paid. It needs the step in erp-api first (see its backlog). Source: 2026-12-31, bank payment files.
