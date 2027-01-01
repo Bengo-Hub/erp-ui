@@ -10,8 +10,10 @@ import { OutletFilter } from '@/components/outlet/outlet-filter';
 import { BankFileLines } from '@/components/payroll/bank-file-lines';
 import { BankFileTemplatesEditor } from '@/components/payroll/bank-file-templates';
 import { PayingAccountFields } from '@/components/payroll/paying-account';
+import { RunCoverageNotice } from '@/components/payroll/run-coverage';
 import { Button, Card, CardContent } from '@/components/ui/base';
 import { DataTable, type Column } from '@/components/ui/data-table';
+import { Figure } from '@/components/ui/figure';
 import { Field, Input, Select, Switch } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -208,6 +210,8 @@ function MakeFile() {
                 </CardContent>
             </Card>
 
+            {source === 'payroll' && <RunCoverageNotice month={month} />}
+
             {accounts.error && <Notice>Your bank accounts could not be read from Treasury. Type the account to pay from.</Notice>}
 
             {download.isSuccess && (
@@ -268,15 +272,6 @@ function MakeFile() {
                 </>
             )}
         </>
-    );
-}
-
-function Figure({ label, value }: { label: string; value: string }) {
-    return (
-        <div>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="text-lg font-bold tabular-nums">{value}</p>
-        </div>
     );
 }
 

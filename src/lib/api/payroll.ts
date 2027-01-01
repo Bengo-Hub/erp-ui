@@ -28,6 +28,8 @@ export interface Payslip {
     net_pay?: string | number;
     status?: string;
     payment_status?: string;
+    /** Set once the payslip is in the books. */
+    batch_ref?: string;
     currency?: string;
     earnings?: PayslipLine[];
     deductions?: PayslipLine[];
@@ -224,6 +226,10 @@ export const payrollApi = {
     deleteRun: (payload: RunTarget) => apiClient.post<{ payslips: number; net_pay: string }>(`${PAY}/payroll/`, { command: 'delete_run', ...payload }),
     // Where a period's run stands and which actions are open.
     runStatus: (payload: RunTarget) => apiClient.get<PayrollRunStatus>(`${HRM}/payroll/run-status`, payload),
+    // Who is missing from a month's payslips, worked out with the run's own code.
+    runCoverage: (payload: RunTarget) => apiClient.get<RunCoverage>(`${HRM}/payroll/run-coverage`, payload),
+    // The payroll months with their totals, the newest first.
+    months: (params?: ListParams) => apiClient.get<{ data: PayrollMonth[]; total: number }>(`${HRM}/payroll/months`, params),
 
     taskStatus: (taskId: string) => apiClient.get<{ state?: string; progress?: number; status?: string; result?: unknown }>(`${HRM}/payroll/task_status/`, { task_id: taskId }),
 
@@ -468,16 +474,56 @@ export interface RunTarget {
     outlet_id?: string;
 }
 
-/** Where a period's run stands: approval, posting and payment counts, and the open actions. */
-export interface PayrollRunStatus {
-    payment_period: string;
-    payslips: number;
+/** Where the payslips of a month stand. Each payslip counts once. */
+export interface PayrollCounts {
     draft: number;
     pending: number;
     approved: number;
     rejected: number;
     posted: number;
     paid: number;
+}
+
+/** One payroll month in the list of payrolls. */
+export interface PayrollMonth extends PayrollCounts {
+    /** The first day of the month. */
+    payment_period: string;
+    payslips: number;
+    basic_pay: string;
+    total_earnings: string;
+    net_pay: string;
+}
+
+export interface CoveragePerson {
+    employee_id: string;
+    employee_name: string;
+    employee_number?: string;
+    /** What a run gives now. */
+    net_pay?: string;
+    /** What the payslip says. */
+    payslip_net?: string;
+}
+
+/** The payslips of a month next to what a run for everybody gives now. */
+export interface RunCoverage {
+    payment_period: string;
+    /** People a run pays. */
+    expected: number;
+    payslips: number;
+    /** They have pay for the month and no payslip. */
+    missing: CoveragePerson[];
+    /** Their payslip has another amount. */
+    changed: CoveragePerson[];
+    /** They have a payslip and a run does not pay them any more. */
+    extra: CoveragePerson[];
+    /** No payslip until HR fills in what the message names. */
+    left_out: PayrollIssue[];
+}
+
+/** Where a period's run stands: approval, posting and payment counts, and the open actions. */
+export interface PayrollRunStatus extends PayrollCounts {
+    payment_period: string;
+    payslips: number;
     approval_request_id?: string;
     approval_request_status?: string;
     can_submit: boolean;

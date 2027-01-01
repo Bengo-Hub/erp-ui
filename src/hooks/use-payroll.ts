@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { useAppPermissions } from '@/hooks/use-app-permissions';
 import { makeActionHook, makeResourceHooks } from '@/hooks/use-crud-resource';
 import { type ListParams } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
@@ -33,6 +34,7 @@ import { claimPayment } from '@/lib/claim';
 import { formatMonth } from '@/lib/format';
 import { PAY_RECORD_KINDS, payRecordSaved } from '@/lib/pay-records';
 import { formatMoney } from '@/lib/utils';
+import { useOutletFilterStore } from '@/store/outlet-filter';
 
 const KEY = 'payroll';
 
@@ -193,6 +195,26 @@ export function usePayrollRunStatus(target: RunTarget | null) {
         queryKey: [KEY, 'run-status', target ?? {}],
         queryFn: () => payrollApi.runStatus(target as RunTarget),
         enabled: !!target?.payment_period
+    });
+}
+
+/** Who is missing from the payslips of a month, in the outlet chosen in the top bar. */
+export function useRunCoverage(month: string) {
+    const outlet = useOutletFilterStore((s) => s.selectedOutlet?.id);
+    const { hasPermission } = useAppPermissions();
+    return useQuery({
+        queryKey: [KEY, 'run-coverage', month, outlet ?? ''],
+        queryFn: () => payrollApi.runCoverage({ payment_period: month, outlet_id: outlet }),
+        enabled: !!month && hasPermission('hrm.payroll.view')
+    });
+}
+
+/** The payroll months with their totals. */
+export function usePayrollMonths(params?: ListParams) {
+    return useQuery({
+        queryKey: [KEY, 'months', params ?? {}],
+        queryFn: () => payrollApi.months(params),
+        placeholderData: (before) => before
     });
 }
 

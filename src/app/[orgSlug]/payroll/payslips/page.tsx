@@ -1,327 +1,63 @@
-"use client";
+'use client';
 
-import { PdfPreview, useDocumentPreview } from "@bengo-hub/shared-ui-lib/documents";
-import { DataTable } from "@bengo-hub/shared-ui-lib/data-table";
-import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
-import { BadgeCheck, Banknote, ChevronDown, ChevronRight, FileDown, ListChecks, Mail, Printer, RefreshCw } from "lucide-react";
+import { Calculator, ListChecks, Mail } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
 
-import { PermissionGate } from "@/components/auth/permission-gate";
-import { OutletFilter } from "@/components/outlet/outlet-filter";
-import { Badge, Button, Card } from "@/components/ui/base";
-import { Dialog } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/form";
-import { PageHeader } from "@/components/ui/page-header";
-import { SearchInput } from "@/components/ui/search-input";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { Tabs } from "@/components/ui/tabs";
-import { IconButton } from "@/components/ui/tooltip";
-import { normalizeSearchTerm, useDebouncedValue } from "@bengo-hub/shared-ui-lib/search";
-import { usePayslips } from "@/hooks/use-payroll";
-import { normalizeList } from "@/lib/api/drf";
-import { payrollApi, type Payslip } from "@/lib/api/payroll";
-import { formatMonth } from "@/lib/format";
-import { formatMoney } from "@/lib/utils";
+import { PermissionGate } from '@/components/auth/permission-gate';
+import { RunCoverageNotice } from '@/components/payroll/run-coverage';
+import { Button } from '@/components/ui/base';
+import { PageHeader } from '@/components/ui/page-header';
+import { useFilters } from '@/hooks/use-filters';
+import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
+import { type FilterField } from '@/lib/filters';
+import { formatMonth, todayISO } from '@/lib/format';
+import { payrollMonths } from '@/lib/payroll-month';
 
-import { PayrollRunActions } from "../_run-actions";
-import { buildPayslipLineColumns } from "./_payslip-line-columns";
+import { MonthPayslips } from './_month-payslips';
+import { MonthsTable } from './_months-table';
 
-const STATUS_TABS = [
-  { key: "all", label: "All" },
-  { key: "draft", label: "Draft" },
-  { key: "pending", label: "Pending" },
-  { key: "approved", label: "Approved" },
-  { key: "disbursed", label: "Disbursed" },
-];
-
-function num(v: unknown): number {
-  const n = typeof v === "string" ? parseFloat(v) : (v as number);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function statusKey(s?: string): string {
-  const v = (s || "").toLowerCase();
-  if (v.includes("disburs") || v.includes("paid") || v.includes("publish")) return "disbursed";
-  if (v.includes("approv")) return "approved";
-  if (v.includes("pending") || v.includes("process")) return "pending";
-  return "draft";
-}
-
-function periodKey(p: Payslip): string {
-  return (
-    p.payment_period ||
-    p.period ||
-    p.pay_period ||
-    (typeof p.from_date === "string" ? p.from_date.slice(0, 7) : "") ||
-    "—"
-  );
-}
-
-type PeriodGroup = {
-  period: string;
-  label: string;
-  payslips: Payslip[];
-  count: number;
-  totalBasic: number;
-  totalGross: number;
-  totalNet: number;
-  publishedCount: number;
-  status: string;
-};
-
-function groupStatus(payslips: Payslip[]): string {
-  const keys = payslips.map((p) => statusKey(p.status ?? (p.payment_status as string)));
-  if (keys.length && keys.every((k) => k === "disbursed")) return "disbursed";
-  if (keys.length && keys.every((k) => k === "approved" || k === "disbursed")) return "approved";
-  if (keys.some((k) => k === "pending" || k === "approved")) return "pending";
-  return "draft";
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const k = statusKey(status);
-  if (k === "disbursed") return <Badge variant="success">Disbursed</Badge>;
-  if (k === "approved") return <Badge variant="success">Approved</Badge>;
-  if (k === "pending") return <Badge variant="default">Pending</Badge>;
-  return <Badge variant="secondary">Draft</Badge>;
-}
-
+/** The payrolls of every month, or the payslips of one: `?month=2026-12`. */
 export default function PayslipsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const orgSlug = params?.orgSlug as string;
+    const { orgSlug } = useParams<{ orgSlug: string }>();
+    const router = useRouter();
+    const filters = useFilters({ ...PEOPLE, month: '', approval_status: '' });
+    const { month } = filters.values;
 
-  const [search, setSearch] = useState("");
-  const [period, setPeriod] = useState("");
-  const [tab, setTab] = useState("all");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const debounced = useDebouncedValue(normalizeSearchTerm(search));
+    const months = payrollMonths(todayISO(), 1);
+    if (month && !months.some((m) => m.value === month)) months.push({ value: month, label: formatMonth(month) });
+    const fields: FilterField[] = [{ kind: 'choice', key: 'month', label: 'Month', anyLabel: 'All months', options: months }, ...usePeopleFields()];
 
-  const [menuOpen, setMenuOpen] = useState(false);
-  // Server-rendered payslip PDF preview (Print / Download / Open-in-tab) — never browser print.
-  const { openPreview, previewProps } = useDocumentPreview({ onError: (message) => toast.error(message) });
-  function printPayslip(ps: Payslip) {
-    openPreview(() => payrollApi.payslipPdf(ps.id).then((r) => r.blob), {
-      fileName: `payslip_${ps.id}.pdf`,
-      title: ps.employee_name ? `Payslip — ${ps.employee_name}` : "Payslip",
-    });
-  }
-  // The run whose approve, disburse and reverse actions are open.
-  const [managed, setManaged] = useState<{ period: string; label: string } | null>(null);
-  const payslipColumns = useMemo(
-    () => buildPayslipLineColumns({ StatusBadge, onPrint: printPayslip }),
-    [],
-  );
-
-  // Pull the full set so we can group by month client-side (the API returns individual payslips).
-  const queryParams = useMemo(
-    () => ({ page: 1, page_size: 500, payment_period: period || undefined }),
-    [period],
-  );
-  const { data, isLoading, error, refetch } = usePayslips(queryParams);
-  const { results } = normalizeList<Payslip>(data);
-
-  const groups = useMemo<PeriodGroup[]>(() => {
-    const q = debounced.trim().toLowerCase();
-    const map = new Map<string, Payslip[]>();
-    for (const ps of results) {
-      if (q) {
-        const hay = `${ps.employee_name ?? ""} ${ps.employee_number ?? ""}`.toLowerCase();
-        if (!hay.includes(q)) continue;
-      }
-      const key = periodKey(ps);
-      const bucket = map.get(key);
-      if (bucket) bucket.push(ps);
-      else map.set(key, [ps]);
-    }
-    const arr: PeriodGroup[] = [...map.entries()].map(([p, payslips]) => ({
-      period: p,
-      label: formatMonth(p),
-      payslips,
-      count: payslips.length,
-      totalBasic: payslips.reduce((a, x) => a + num(x.basic_salary ?? x.gross_pay), 0),
-      totalGross: payslips.reduce((a, x) => a + num(x.gross_pay ?? x.total_earnings), 0),
-      totalNet: payslips.reduce((a, x) => a + num(x.net_pay), 0),
-      publishedCount: payslips.filter((x) => x.published === true || statusKey(x.status) === "disbursed").length,
-      status: groupStatus(payslips),
-    }));
-    arr.sort((a, b) => b.period.localeCompare(a.period));
-    return tab === "all" ? arr : arr.filter((g) => g.status === tab);
-  }, [results, debounced, tab]);
-
-  const toggle = (p: string) => setExpanded((e) => ({ ...e, [p]: !e[p] }));
-
-  const exportCsv = () => {
-    const header = ["Month", "No. of Payslips", "Basic Pay", "Net Pay", "Approval", "Publish"];
-    const lines = groups.map((g) =>
-      [g.label, g.count, g.totalBasic.toFixed(2), g.totalNet.toFixed(2), g.status, `${g.publishedCount}/${g.count}`]
-        .map((c) => `"${String(c).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-    const blob = new Blob([[header.join(","), ...lines].join("\n")], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "payslips.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <PageHeader
-        title="Payslips"
-        subtitle="Processed payroll runs grouped by month — expand a period to review, approve and disburse"
-        actions={
-          <div className="flex items-center gap-2">
-            <OutletFilter tenantSlug={orgSlug} />
-            {/* Process Payroll ▾ — wingubox-style split action menu. */}
-            <div className="relative">
-              <Button size="sm" onClick={() => setMenuOpen((o) => !o)}>
-                <Banknote className="mr-1.5 size-4" /> Process Payroll <ChevronDown className="ml-1 size-3.5" />
-              </Button>
-              {menuOpen && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                  <div className="absolute right-0 z-20 mt-1 w-48 rounded-md border border-border bg-popover py-1 shadow-md">
-                    <button
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
-                      onClick={() => { setMenuOpen(false); router.push(`/${orgSlug}/payroll/process`); }}
-                    >
-                      <Banknote className="size-4" /> Process Payroll
-                    </button>
-                    <button
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
-                      onClick={() => { setMenuOpen(false); router.push(`/${orgSlug}/payroll/email-payslips${period ? `?month=${period}` : ""}`); }}
-                    >
-                      <Mail className="size-4" /> Email Pay Slips
-                    </button>
-                    <button
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
-                      onClick={() => { setMenuOpen(false); router.push(`/${orgSlug}/reports/muster-roll`); }}
-                    >
-                      <Printer className="size-4" /> Print Payslips
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        }
-      />
-
-      <Card>
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search employee…"
-            className="min-w-[220px] flex-1"
-          />
-          <Input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="w-auto" />
-          <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isLoading}>
-            <RefreshCw className="mr-1.5 size-4" /> Refresh Data
-          </Button>
-          <Button size="sm" variant="outline" onClick={exportCsv} disabled={groups.length === 0}>
-            <FileDown className="mr-1.5 size-4" /> CSV
-          </Button>
-        </div>
-
-        <div className="border-b border-border px-4 pt-3">
-          <Tabs tabs={STATUS_TABS} active={tab} onChange={setTab} />
-        </div>
-
-        {isLoading ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={refetch} />
-        ) : groups.length === 0 ? (
-          <div className="p-6">
-            <EmptyState title="No payslips" description="Process a payroll run to generate payslips." />
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {/* Column header */}
-            <div className="hidden items-center gap-3 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground sm:flex">
-              <span className="w-6" />
-              <span className="flex-1">Payroll month</span>
-              <span className="w-20 text-center">Payslips</span>
-              <span className="w-32 text-right">Basic Pay</span>
-              <span className="w-32 text-right">Net pay</span>
-              <span className="w-28 text-center">Approval</span>
-              <span className="w-24 text-center">Publish (ESS)</span>
-              <span className="w-28 text-right">Actions</span>
-            </div>
-
-            {groups.map((g) => {
-              const open = !!expanded[g.period];
-              const k = statusKey(g.status);
-              return (
-                <div key={g.period}>
-                  {/* Period row */}
-                  <div
-                    className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/40"
-                    onClick={() => toggle(g.period)}
-                  >
-                    <span className="text-muted-foreground">
-                      {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                    </span>
-                    <span className="flex-1 font-semibold text-foreground">{g.label}</span>
-                    <span className="w-20 text-center text-sm">{g.count}</span>
-                    <span className="w-32 text-right text-sm text-muted-foreground">{formatMoney(g.totalBasic)}</span>
-                    <span className="w-32 text-right text-sm font-semibold">{formatMoney(g.totalNet)}</span>
-                    <span className="w-28 text-center"><StatusBadge status={g.status} /></span>
-                    <span className="w-24 text-center">
-                      {g.publishedCount > 0 ? (
-                        <Badge variant="success">{g.publishedCount === g.count ? "Published" : `${g.publishedCount}/${g.count}`}</Badge>
-                      ) : (
-                        <Badge variant="secondary">Not published</Badge>
-                      )}
-                    </span>
-                    <div className="flex w-28 items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                      <IconButton label="View muster roll" onClick={() => router.push(`/${orgSlug}/reports/muster-roll?period=${g.period}`)}>
-                        <ListChecks className="size-4" />
-                      </IconButton>
-                      {k !== "disbursed" && (
-                        <PermissionGate permission={["hrm.payroll.process", "approvals.decide", "hrm.payroll.disburse"]}>
-                          <IconButton
-                            label="Manage this payroll"
-                            onClick={() => setManaged({ period: g.period.slice(0, 7), label: g.label })}
-                          >
-                            {k === "approved" ? (
-                              <Banknote className="size-4 text-primary" />
-                            ) : (
-                              <BadgeCheck className="size-4 text-green-600" />
-                            )}
-                          </IconButton>
+    return (
+        <div className="space-y-4 p-4 sm:p-6">
+            <PageHeader
+                title={month ? `Payslips, ${formatMonth(month)}` : 'Payslips'}
+                subtitle={month ? 'Everybody who was paid for this month, and the next step of the payroll.' : 'One line for each payroll month. Open a month to see its payslips and to approve or pay it.'}
+                actions={
+                    <>
+                        {month && (
+                            <Button size="sm" variant="outline" onClick={() => router.push(`/${orgSlug}/reports/muster-roll?period=${month}`)}>
+                                <ListChecks className="mr-1.5 size-4" aria-hidden /> Muster roll
+                            </Button>
+                        )}
+                        <Button size="sm" variant="outline" onClick={() => router.push(`/${orgSlug}/payroll/email-payslips${month ? `?month=${month}` : ''}`)}>
+                            <Mail className="mr-1.5 size-4" aria-hidden /> Email Pay Slips
+                        </Button>
+                        <PermissionGate permission="hrm.payroll.process">
+                            <Button size="sm" onClick={() => router.push(`/${orgSlug}/payroll/process${month ? `?month=${month}` : ''}`)}>
+                                <Calculator className="mr-1.5 size-4" aria-hidden /> Process Payroll
+                            </Button>
                         </PermissionGate>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Expanded employee payslips */}
-                  {open && (
-                    <div className="bg-muted/20 px-4 pb-3 pt-1">
-                      <DataTable<Payslip>
-                        columns={payslipColumns}
-                        rows={g.payslips}
-                        rowKey={(ps) => String(ps.id)}
-                        onRowClick={(ps) => router.push(`/${orgSlug}/payroll/payslips/${ps.id}`)}
-                      />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-
-      <Dialog open={!!managed} onClose={() => setManaged(null)} title={`Payroll ${managed?.label ?? ""}`}>
-        {managed && <PayrollRunActions target={{ payment_period: managed.period }} />}
-      </Dialog>
-
-      <PdfPreview {...previewProps} />
-    </div>
-  );
+                    </>
+                }
+            />
+            {month ? (
+                <>
+                    <RunCoverageNotice month={month} />
+                    <MonthPayslips key={month} month={month} filters={filters} fields={fields} />
+                </>
+            ) : (
+                <MonthsTable filters={filters} fields={fields} />
+            )}
+        </div>
+    );
 }

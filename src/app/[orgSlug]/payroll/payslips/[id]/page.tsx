@@ -35,7 +35,7 @@ export default function PayslipDetailPage() {
   return (
     <div className="space-y-4 p-4 sm:p-6 print:p-0">
       <div className="print:hidden">
-        <Button variant="ghost" size="sm" onClick={() => router.push(`/${orgSlug}/payroll/payslips`)}>
+        <Button variant="ghost" size="sm" onClick={() => router.push(`/${orgSlug}/payroll/payslips${payslip?.payment_period ? `?month=${payslip.payment_period.slice(0, 7)}` : ""}`)}>
           <ArrowLeft className="mr-1.5 size-4" /> Back to payslips
         </Button>
       </div>

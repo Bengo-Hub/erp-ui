@@ -10,10 +10,11 @@ import { Badge, Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, Input } from '@/components/ui/form';
 import { useApprovalRequest } from '@/hooks/use-approvals';
-import { disburseStop, useDecidePayrollRun, useDeletePayrollRun, useDisbursePayroll, usePayrollRunStatus, useReversePayroll, useSubmitPayrollApproval } from '@/hooks/use-payroll';
+import { disburseStop, useDecidePayrollRun, useDeletePayrollRun, useDisbursePayroll, usePayrollRunStatus, useReversePayroll, useRunCoverage, useSubmitPayrollApproval } from '@/hooks/use-payroll';
 import { type PayrollRunStatus, type RunTarget } from '@/lib/api/payroll';
 import { formatMonth } from '@/lib/format';
 import { isSameMonth } from '@/lib/payroll-month';
+import { missingText } from '@/lib/run-coverage';
 import { useOutletFilterStore } from '@/store/outlet-filter';
 
 type Action = 'submit' | 'approve' | 'reject' | 'disburse' | 'reverse';
@@ -87,6 +88,7 @@ function DeleteRunDialog({ target, payslips, onClose }: { target: RunTarget; pay
  */
 export function PayrollRunActions({ target }: { target: RunTarget }) {
     const { data: st, isLoading } = usePayrollRunStatus(target);
+    const missing = missingText(useRunCoverage(target.payment_period).data);
     const submit = useSubmitPayrollApproval();
     const decide = useDecidePayrollRun();
     const disburse = useDisbursePayroll();
@@ -129,6 +131,9 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
                 break;
         }
     };
+
+    // Said once more where the run goes up, is signed off or is paid.
+    const confirmText = pending && [pending !== 'reject' && pending !== 'reverse' && missing, CONFIRM[pending].body].filter(Boolean).join(' ');
 
     const counts: [string, number, 'secondary' | 'warning' | 'success' | 'error'][] = [
         ['Draft', st.draft, 'secondary'],
@@ -204,11 +209,11 @@ export function PayrollRunActions({ target }: { target: RunTarget }) {
             )}
             {!st.can_submit && !awaitingDecision && !st.can_disburse && st.paid === st.payslips && <p className="text-center text-sm text-muted-foreground">Every payslip in this run is paid.</p>}
 
-            <ApproveSignatureDialog open={pending === 'approve'} title={CONFIRM.approve.title} description={CONFIRM.approve.body} confirmLabel={CONFIRM.approve.label} loading={busy} onCancel={() => setPending(null)} onConfirm={run} />
+            <ApproveSignatureDialog open={pending === 'approve'} title={CONFIRM.approve.title} description={confirmText} confirmLabel={CONFIRM.approve.label} loading={busy} onCancel={() => setPending(null)} onConfirm={run} />
             <ConfirmDialog
                 open={!!pending && pending !== 'approve'}
                 title={pending ? CONFIRM[pending].title : ''}
-                description={pending ? CONFIRM[pending].body : ''}
+                description={confirmText}
                 confirmLabel={pending ? CONFIRM[pending].label : ''}
                 destructive={pending ? CONFIRM[pending].destructive : false}
                 loading={busy}

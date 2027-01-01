@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 
+import { RunCoverageNotice } from '@/components/payroll/run-coverage';
 import { Button } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CountTile } from '@/components/ui/count-tile';
@@ -137,6 +138,8 @@ export default function EmailPayslipsPage() {
                     </div>
                 )}
             </div>
+
+            {tab === 'send' && <RunCoverageNotice month={month} />}
 
             <Tabs
                 panel={PANEL}

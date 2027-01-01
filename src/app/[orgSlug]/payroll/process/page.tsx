@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
 import { OutletFilter } from '@/components/outlet/outlet-filter';
+import { RunCoverageNotice } from '@/components/payroll/run-coverage';
 import { SubscriptionGate } from '@/components/subscription/subscription-gate';
 import { Button, Card, CardContent, CardHeader } from '@/components/ui/base';
 import { Combobox } from '@/components/ui/combobox';
@@ -292,6 +293,7 @@ export default function ProcessPayrollPage() {
                                     Submit the run for approval. Once it is approved, disburse net pay to employees.
                                 </p>
                             </div>
+                            {runTarget && <RunCoverageNotice month={runTarget.payment_period} />}
                             {runTarget && <PayrollRunActions target={runTarget} />}
                             <div className="flex flex-wrap items-center justify-center gap-4">
                                 <Button variant="outline" onClick={startOver}>

@@ -3,7 +3,7 @@
 import { PdfPreview, useDocumentPreview } from '@bengo-hub/shared-ui-lib/documents';
 import { Columns3, FileDown, FileSpreadsheet, Printer } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { Button, Card } from '@/components/ui/base';
@@ -88,9 +88,9 @@ function toParams(show: ReportFilterKey[], v: ReportFilterValues): ReportParams 
 
 /**
  * The single, config-driven report engine. Every statutory/payroll report
- * renders through this — there are no per-report page bodies.
+ * renders through this, there are no per-report page bodies. `notice` goes above the table.
  */
-export function ReportRunner({ config }: { config: ReportConfig }) {
+export function ReportRunner({ config, notice }: { config: ReportConfig; notice?: (values: ReportFilterValues) => ReactNode }) {
     const searchParams = useSearchParams();
     const [values, setValues] = useState<ReportFilterValues>(() => initialValues(config));
     const { currency: tenantCurrency } = useMoney();
@@ -223,6 +223,7 @@ export function ReportRunner({ config }: { config: ReportConfig }) {
 
             <ReportFilters show={config.filters} values={values} onChange={setValues} onGenerate={generate} onClear={clear} loading={isFetching} />
             {missing && <p className="text-sm text-destructive">{missing}</p>}
+            {enabled && notice?.(values)}
 
             {tiles.length > 0 && hasData && (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
