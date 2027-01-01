@@ -6,13 +6,15 @@ import { PermissionGate } from "@/components/auth/permission-gate";
 import { HeldAssetsCard } from "@/components/hrm/held-assets";
 import { Button, Card, CardContent, CardHeader } from "@/components/ui/base";
 import { Select } from "@/components/ui/form";
-import { useWorkShifts } from "@/hooks/use-attendance";
+import { useStaffShift, useWorkShifts } from "@/hooks/use-attendance";
 import { useSaveEmployee } from "@/hooks/use-employees";
 import { type WorkShift } from "@/lib/api/attendance";
 import { normalizeList } from "@/lib/api/drf";
 import { type Employee } from "@/lib/api/employees";
-import { formatDate, formatMoney } from "@/lib/utils";
+import { todayISO } from "@/lib/format";
 import { relationLabel } from "@/lib/hrm";
+import { nextShiftText, shiftReason, shiftText } from "@/lib/shift-text";
+import { formatDate, formatMoney } from "@/lib/utils";
 
 import { DevicePinCard } from "./_device-pin-card";
 
@@ -26,15 +28,19 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /**
- * The employee's standard work shift: its weekly hours are the person's capacity in the projects
- * workload (erp-api GET /hrm/attendance/capacity). Shown to everyone who can see the employee; changed
- * by people who can edit employees. Empty means no standard shift (projects then uses its own setting).
+ * The shift somebody works now, which follows the clock-in and the roster by itself, and the standard
+ * shift HR sets: the plan for days without a roster, whose weekly hours are the person's capacity in
+ * the projects workload (erp-api GET /hrm/attendance/capacity). Without a standard shift the picker
+ * starts on the current one.
  */
 function WorkShiftCard({ employee }: { employee: Employee }) {
   const current = typeof employee.work_shift_id === "string" ? employee.work_shift_id : "";
   const { data } = useWorkShifts({ page_size: 200 });
   const shifts = useMemo(() => normalizeList<WorkShift>(data).results, [data]);
-  const [picked, setPicked] = useState(current);
+  const { data: now } = useStaffShift(String(employee.id));
+  const [chosen, setChosen] = useState<string | null>(null);
+  const suggested = current ? "" : (now?.work_shift_id ?? "");
+  const picked = chosen ?? (current || suggested);
   const save = useSaveEmployee();
   const name = shifts.find((s) => String(s.id) === current)?.name;
   return (
@@ -43,17 +49,26 @@ function WorkShiftCard({ employee }: { employee: Employee }) {
         <h3 className="text-sm font-bold text-foreground">Work shift</h3>
       </CardHeader>
       <CardContent className="grid gap-3">
+        {now && (
+          <div className="grid gap-1">
+            <Row label="Current shift" value={<span className="font-semibold">{shiftText(now) || "None"}</span>} />
+            <p className="text-xs text-muted-foreground">
+              {shiftReason(now, todayISO(), formatDate)}
+              {now.planned && ` Planned for today: ${shiftText(now.planned)}.`} {nextShiftText(now.next, formatDate)}
+            </p>
+          </div>
+        )}
         <Row label="Standard shift" value={current ? (name ?? "A shift") : "Not set"} />
         <p className="text-xs text-muted-foreground">
-          The shift&apos;s weekly hours, less approved leave and public holidays, are this person&apos;s capacity in
-          project workload planning.
+          The plan for days without a roster. Its weekly hours, less approved leave and public holidays, are this
+          person&apos;s capacity in project workload planning.
         </p>
         <PermissionGate permission="change_employee">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <Select
               aria-label="Standard work shift"
               value={picked}
-              onChange={(e) => setPicked(e.target.value)}
+              onChange={(e) => setChosen(e.target.value)}
               className="sm:max-w-xs"
             >
               <option value="">No standard shift</option>
@@ -71,6 +86,9 @@ function WorkShiftCard({ employee }: { employee: Employee }) {
               {save.isPending ? "Saving" : "Save shift"}
             </Button>
           </div>
+          {suggested && picked === suggested && (
+            <p className="text-xs text-muted-foreground">Filled in with the current shift. Save it to make it the standard one.</p>
+          )}
         </PermissionGate>
       </CardContent>
     </Card>

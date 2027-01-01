@@ -104,22 +104,28 @@ export function TodayStrip({
   const t = data.today;
   const segments = segmentsFor(t);
   const total = segments.reduce((s, x) => s + x.value, 0);
+  // On a public holiday, and on a day nobody is planned for, there is no number to reach: only who came.
+  const planned = t.expected > 0 && !t.holiday;
   // Whoever came without a shift is not one of the expected, so the headline leaves them out.
-  const inNow = t.present - t.unplanned;
-  const rate = t.expected > 0 ? Math.round((inNow / t.expected) * 100) : null;
+  const inNow = planned ? t.present - t.unplanned : t.present;
+  const rate = planned ? Math.round((inNow / t.expected) * 100) : null;
   const summary = segments.map((s) => `${s.label} ${s.value}`).join(", ");
 
   return (
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="text-sm text-muted-foreground">{dateLabel}</p>
+          <p className="text-sm text-muted-foreground">
+            {dateLabel}
+            {t.holiday && <span className="font-medium text-foreground">, {t.holiday}</span>}
+          </p>
           <p className="text-3xl font-bold tabular-nums text-foreground sm:text-4xl">
             {formatNumber(inNow, 0)}
-            <span className="text-lg font-semibold text-muted-foreground sm:text-xl"> of {formatNumber(t.expected, 0)} in</span>
+            <span className="text-lg font-semibold text-muted-foreground sm:text-xl">{planned ? ` of ${formatNumber(t.expected, 0)} in` : " in"}</span>
           </p>
         </div>
         {rate != null && <p className="text-sm font-medium text-muted-foreground">{rate}% attendance so far</p>}
+        {t.holiday && <p className="text-sm font-medium text-muted-foreground">Public holiday, nobody counts as absent</p>}
       </div>
 
       {total > 0 ? (
@@ -136,7 +142,7 @@ export function TodayStrip({
             ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Nobody is rostered for today yet.</p>
+        <p className="text-sm text-muted-foreground">{t.holiday ? "Nobody has clocked in yet." : "Nobody is rostered for today yet."}</p>
       )}
 
       <ul className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">

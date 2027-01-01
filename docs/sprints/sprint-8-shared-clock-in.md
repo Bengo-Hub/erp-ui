@@ -18,8 +18,9 @@ enough. The rules are described in erp-api `docs/time-attendance.md`.
 | Rosters | A roster is one page (`rosters/[id]`) with the people down the side and the days of the cycle across. A click on a day offers the shifts, a straight day (from the start of the first shift to the end of the last, with the next day off when wanted), other hours or a day off. Every row says in words what the person gets, with the hours a week and a warning after more than 6 days without rest; the bottom rows count who is there for each shift. One Save stores the whole plan |
 | Rotations | Merged into the roster page as "Fill with a rotation": steps such as 5 days early, 1 straight day, 1 day off, for the people who are ticked, with an option that spreads the days off. The ready patterns are platform defaults; a company can keep its own. The Shift Rotations page is gone and its address leads to the rosters |
 | Shift planner | Shows what the rosters and usual shifts give for a week, date by date. A change is for one date only, is marked with a dot and can be taken back. The columns used to be one day behind the calendar in Kenya |
+| Current shift | The staff page shows the shift somebody works now, where it comes from and when it changes next. It follows the clock-in and the roster by itself. The picker of the standard shift starts on it while none is set. Attendance Records has a Shift column, also in print, with the planned shift when somebody came for another one. The dashboard names a public holiday and then only counts who came (1 January 2027) |
 
-The day logic is in `src/lib/roster.ts` and `src/lib/iso-date.ts` (tests in `node-tests/roster.test.ts`),
+The words for a shift are in `src/lib/shift-text.ts` (tests in `node-tests/shift-text.test.ts`). The day logic is in `src/lib/roster.ts` and `src/lib/iso-date.ts` (tests in `node-tests/roster.test.ts`),
 the shared day buttons and choices in `src/components/attendance/day-picker.tsx`.
 
 ## Open

@@ -44,6 +44,14 @@ export function AttendanceSettingsCard({ scope, canEdit }: { scope: SettingScope
                             <Toggle editor={editor} field="station_photo" label="Take a photo" help="A clock-in without a photo still counts and is flagged for HR. Tell your staff that photos are taken and why." />
                             <Toggle editor={editor} field="till_clock" label="Starting a shift on the till also clocks in" help="Only when the person has not clocked in yet. Ending the shift on the till clocks them out." />
                         </Section>
+                        <Section title="Shifts" description="Which shift a clock-in counts for.">
+                            <Toggle
+                                editor={editor}
+                                field="match_shift"
+                                label="Find the shift from the clock-in time"
+                                help="For somebody without a plan that day, or who comes before their planned start and closer to another shift. Coming late never changes the shift."
+                            />
+                        </Section>
                         <Section title="Phone clock-in" description="How clocking in on one's own phone treats location and photos.">
                             <Field
                                 label={

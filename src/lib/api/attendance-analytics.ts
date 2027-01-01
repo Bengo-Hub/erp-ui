@@ -16,6 +16,8 @@ export interface AttendanceToday {
   field: number;
   early_leave: number;
   unmatched_punches: number;
+  /** A public holiday for everybody: nobody is absent, and who has a shift and comes in is expected. */
+  holiday?: string;
 }
 
 export interface AttendanceTrendPoint {
@@ -65,6 +67,7 @@ function normalize(raw: Partial<AttendanceAnalytics> | null): AttendanceAnalytic
       field: num(t.field),
       early_leave: num(t.early_leave),
       unmatched_punches: num(t.unmatched_punches),
+      holiday: typeof t.holiday === "string" && t.holiday ? t.holiday : undefined,
     },
     trend_30d: (raw.trend_30d ?? []).map((p) => ({
       date: p.date,

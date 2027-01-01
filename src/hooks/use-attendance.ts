@@ -90,6 +90,15 @@ export function useAttendanceStaff(outletId?: string, enabled = true) {
     });
 }
 
+/** The shift one person works now. It turns with the roster, so it is asked for again on each visit. */
+export function useStaffShift(employeeId: string) {
+    return useQuery({
+        queryKey: ['staff-shift', employeeId],
+        queryFn: () => attendanceApi.staffShift(employeeId),
+        staleTime: 0
+    });
+}
+
 const offDays = makeResourceHooks<OffDay>('off-days', attendanceApi.offDays, 'Off day');
 export const useOffDays = offDays.useList;
 export const useSaveOffDay = offDays.useSave;

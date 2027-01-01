@@ -3,7 +3,9 @@
 
 import { apiClient } from '@/lib/api/client';
 import { type ListParams, type Paginated } from '@/lib/api/drf';
+import { orFallback } from '@/lib/api/not-found';
 import { type PatternStep } from '@/lib/roster';
+import { type CurrentShift } from '@/lib/shift-text';
 
 const ATT = '/hrm/attendance';
 
@@ -262,6 +264,8 @@ export const attendanceApi = {
     offDays: crud<OffDay>('off-days'),
     /** People whose hours are kept, of one outlet or of the company. */
     staff: (outletId?: string) => apiClient.get<{ data: StaffMember[] }>(`${ATT}/staff`, outletId ? { outlet_id: outletId } : undefined),
+    /** The shift one person works now. Null for somebody the caller may not open. */
+    staffShift: (employeeId: string) => orFallback<CurrentShift | null>(apiClient.get<CurrentShift>(`${ATT}/staff/${employeeId}/shift`), null),
     rosters: {
         list: (params?: ListParams) => apiClient.get<Paginated<RosterSummary> | RosterSummary[]>(`${ATT}/rosters`, params),
         get: (id: string) => apiClient.get<RosterPlan>(`${ATT}/rosters/${id}`),

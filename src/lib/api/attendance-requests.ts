@@ -38,6 +38,8 @@ export interface AttendanceSettings {
     station_photo: boolean;
     /** A shift started or ended on the till clocks the person in or out. */
     till_clock: boolean;
+    /** Take the shift from the clock-in time when nothing was planned or they came for another shift. */
+    match_shift: boolean;
 }
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';

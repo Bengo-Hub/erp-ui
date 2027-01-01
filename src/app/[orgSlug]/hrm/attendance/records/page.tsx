@@ -22,6 +22,7 @@ import { attendanceApi, type AttendanceRecord } from "@/lib/api/attendance";
 import { type FilterField } from "@/lib/filters";
 import { formatDate, formatTime } from "@/lib/format";
 import { type PrintColumn } from "@/lib/print-sheet";
+import { recordShift } from "@/lib/shift-text";
 
 const VIEW = "hrm.attendance.view";
 const MANAGE = "hrm.attendance.manage";
@@ -38,6 +39,7 @@ const PRINT_COLUMNS: PrintColumn<AttendanceRecord>[] = [
   { header: "Staff number", text: (r) => r.employee_number as string | undefined, width: 1.3 },
   { header: "Name", text: (r) => r.employee_name, width: 1.8 },
   { header: "Date", text: (r) => formatDate(r.date), width: 1.2 },
+  { header: "Shift", text: (r) => recordShift(r.metadata).shift, width: 1.8 },
   { header: "In", text: (r) => (r.check_in ? formatTime(r.check_in) : ""), center: true },
   { header: "Out", text: (r) => (r.check_out ? formatTime(r.check_out) : ""), center: true },
   { header: "Hours", text: (r) => r.hours_worked, number: true },
@@ -62,6 +64,18 @@ export default function AttendanceRecordsPage() {
       cell: (r) => <span className="font-medium">{r.employee_name || r.employee || "—"}</span>,
     },
     { header: "Date", cell: (r) => formatDate(r.date) },
+    {
+      header: "Shift",
+      cell: (r) => {
+        const { shift, planned } = recordShift(r.metadata);
+        return (
+          <>
+            {shift || "—"}
+            {planned && <span className="block text-xs text-muted-foreground">Planned: {planned}</span>}
+          </>
+        );
+      },
+    },
     { header: "Check In", cell: (r) => formatTime(r.check_in) },
     { header: "Check Out", cell: (r) => formatTime(r.check_out) },
     { header: "Hours", cell: (r) => r.hours_worked ?? "—" },
