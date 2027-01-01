@@ -1,5 +1,6 @@
 'use client';
 
+import { AttendancePayCard } from '@/components/payroll/attendance-pay-card';
 import { BankFileTemplatesEditor } from '@/components/payroll/bank-file-templates';
 import { AttendanceSettingsCard } from '@/components/settings/attendance-settings';
 import { ExitChecklistCard, FinalPayRatesCard, GrievanceSettingsCard, OnboardingChecklistCard } from '@/components/settings/hr-defaults';
@@ -25,6 +26,7 @@ export default function PlatformHrPage() {
             <OnboardingChecklistCard scope="platform" canEdit />
             <ExitChecklistCard scope="platform" canEdit />
             <GrievanceSettingsCard scope="platform" canEdit />
+            <AttendancePayCard scope="platform" canEdit />
             <FinalPayRatesCard scope="platform" canEdit />
             <PayEmailsCard scope="platform" canEdit />
             <section className="space-y-4 pt-4">

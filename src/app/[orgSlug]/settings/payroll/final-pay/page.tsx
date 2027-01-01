@@ -1,5 +1,6 @@
 'use client';
 
+import { AttendancePayCard } from '@/components/payroll/attendance-pay-card';
 import { FinalPayRatesCard } from '@/components/settings/hr-defaults';
 import { Card } from '@/components/ui/base';
 import { Field, Select } from '@/components/ui/form';
@@ -25,7 +26,7 @@ export default function FinalPaySettingsPage() {
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader title="Payroll Settings" subtitle="How attendance changes the pay, and what people are paid for a part month and when they leave" />
             <Tabs tabs={tabs} active={active} onChange={onChange} />
-            {/* Place for <AttendancePayCard scope="tenant" canEdit={canEdit} /> */}
+            <AttendancePayCard scope="tenant" canEdit={canEdit} />
             <PartMonthCard canEdit={canEdit} />
             <FinalPayRatesCard scope="tenant" canEdit={canEdit} />
         </div>

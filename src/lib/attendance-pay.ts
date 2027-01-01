@@ -15,6 +15,13 @@ export interface AttendancePay {
     half_day_percent: number;
 }
 
+/** What keeps the rule from being saved, or nothing. */
+export function attendancePayProblem({ days_per_month, half_day_percent }: AttendancePay): string | null {
+    if (!(Number.isInteger(days_per_month) && days_per_month >= 20 && days_per_month <= 31)) return 'The days in every month are a whole number from 20 to 31.';
+    if (!(Number.isInteger(half_day_percent) && half_day_percent >= 0 && half_day_percent <= 100)) return 'The pay of a half day is a whole number from 0 to 100 percent.';
+    return null;
+}
+
 /** What waits on the attendance deductions page, and why. */
 export function deductionsNote(basis: AttendancePay['basis']): string {
     return basis === 'fixed'
