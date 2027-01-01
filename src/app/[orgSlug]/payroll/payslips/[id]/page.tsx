@@ -3,6 +3,7 @@
 import { PdfPreview, useDocumentPreview } from "@bengo-hub/shared-ui-lib/documents";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/base";
 import { PageHeader } from "@/components/ui/page-header";
@@ -21,7 +22,7 @@ export default function PayslipDetailPage() {
 
   const { data: payslip, isLoading, error, refetch } = usePayslip(id);
   // Shared "preview-first" flow: opens the server PDF in a modal with Download / Print / Open-in-tab.
-  const { openPreview, previewProps } = useDocumentPreview();
+  const { openPreview, previewProps } = useDocumentPreview({ onError: (message) => toast.error(message) });
 
   function previewPdf() {
     if (!id) return;

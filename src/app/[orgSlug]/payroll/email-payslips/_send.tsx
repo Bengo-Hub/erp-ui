@@ -4,8 +4,10 @@ import { type UseQueryResult } from '@tanstack/react-query';
 import { CalendarClock, Eye, HandHelping, Mail, PenLine } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { AddressCell } from '@/components/pay-emails/address-cell';
+import { LastEmail } from '@/components/pay-emails/last-email';
 import { SendPayEmailsDialog } from '@/components/pay-emails/send-dialog';
-import { Badge, Button, Card } from '@/components/ui/base';
+import { Button, Card } from '@/components/ui/base';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { type Column } from '@/components/ui/data-table';
 import { FilteredTable } from '@/components/ui/filtered-table';
@@ -18,28 +20,19 @@ import { useCompanyZone } from '@/hooks/use-settings';
 import { type InheritedRecord } from '@/lib/api/inherited';
 import { payEmailsApi, type PayEmailRecipient } from '@/lib/api/pay-emails';
 import { type FilterField } from '@/lib/filters';
-import { formatCurrency, formatDateTime, formatMonth } from '@/lib/format';
+import { formatCurrency, formatMonth } from '@/lib/format';
 import { EMPLOYMENT_TYPES, PAGE_SIZE } from '@/lib/hrm';
 import { type EmailWording, isYearly, kindLabel, kindOptions, MONTHLY_KINDS, papersText, readable, sortedKinds, textsIn } from '@/lib/pay-email-kinds';
 import { type PayEmailSettings, textProblem } from '@/lib/pay-email-settings';
-import { matchingRecipients, paperNote, RECIPIENT_STATES, refKey, statusOf } from '@/lib/pay-emails';
+import { lastEmailOf, matchingRecipients, paperNote, RECIPIENT_STATES, refKey } from '@/lib/pay-emails';
 import { type PrintColumn } from '@/lib/print-sheet';
 
-import { AddressCell } from './_address-cell';
 import { TextPanel } from './_text-panel';
 
 const right = { className: 'text-right whitespace-nowrap', headerClassName: 'text-right' };
 /** Exit documents have no amount. */
 const amountOf = (r: PayEmailRecipient) => (Number(r.amount) ? formatCurrency(r.amount, r.currency) : '');
 const aboutPerson = (r: PayEmailRecipient) => [r.employee_number, r.employment_type && readable(r.employment_type)].filter(Boolean).join(', ');
-
-/** Status, time and reason of the last email, as lines. */
-function lastEmail({ last_email: last, ready, not_ready }: PayEmailRecipient, zone: string) {
-    const open = { label: 'Not sent yet', time: '', reason: '' };
-    if (!last) return ready ? open : { ...open, label: 'Not ready', reason: not_ready || 'It has to be approved first.' };
-    const time = formatDateTime(last.status === 'scheduled' ? last.scheduled_at : (last.sent_at ?? last.updated_at), zone);
-    return { label: statusOf(last.status).label, time: last.status === 'scheduled' ? `Goes out ${time}` : time, reason: last.reason || (ready ? '' : not_ready) || '' };
-}
 
 /** Everybody who was paid in a month, to send them their papers. */
 export function SendTab({ month, setting, canManage }: { month: string; setting: UseQueryResult<InheritedRecord<PayEmailSettings>>; canManage: boolean }) {
@@ -138,21 +131,7 @@ export function SendTab({ month, setting, canManage }: { month: string; setting:
         },
         { header: 'Email address', cell: (r) => <AddressCell row={r} canManage={canManage} /> },
         { header: 'Amount', ...right, cell: amountOf },
-        {
-            header: 'Last email',
-            cell: (r) => {
-                const last = lastEmail(r, zone);
-                return (
-                    <>
-                        <Badge variant={r.last_email ? statusOf(r.last_email.status).variant : 'outline'} className="whitespace-nowrap">
-                            {last.label}
-                        </Badge>
-                        {last.time && <span className="mt-1 block text-xs text-muted-foreground">{last.time}</span>}
-                        {last.reason && <span className="mt-1 block max-w-56 text-xs text-muted-foreground">{last.reason}</span>}
-                    </>
-                );
-            }
-        },
+        { header: 'Last email', cell: (r) => <LastEmail row={r} zone={zone} /> },
         {
             header: '',
             ...right,
@@ -178,9 +157,9 @@ export function SendTab({ month, setting, canManage }: { month: string; setting:
         { header: 'What they get', text: (r) => [kindLabel(r.kind), paperNote(r)].filter(Boolean).join(', '), width: 1.3 },
         { header: 'Email address', text: (r) => r.email || 'No address', width: 1.6 },
         { header: 'Amount', text: (r) => (Number(r.amount) ? r.amount : ''), number: true },
-        { header: 'Last email', text: (r) => lastEmail(r, zone).label, width: 0.8 },
-        { header: 'Time', text: (r) => lastEmail(r, zone).time },
-        { header: 'Reason', text: (r) => lastEmail(r, zone).reason, width: 1.3 }
+        { header: 'Last email', text: (r) => lastEmailOf(r, zone).label, width: 0.8 },
+        { header: 'Time', text: (r) => lastEmailOf(r, zone).time },
+        { header: 'Reason', text: (r) => lastEmailOf(r, zone).reason, width: 1.3 }
     ];
 
     return (

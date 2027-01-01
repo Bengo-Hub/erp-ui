@@ -4,6 +4,7 @@ import { PdfPreview, useDocumentPreview } from "@bengo-hub/shared-ui-lib/documen
 import { DataTable } from "@bengo-hub/shared-ui-lib/data-table";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { BadgeCheck, Banknote, ChevronDown, ChevronRight, FileDown, ListChecks, Mail, Printer, RefreshCw } from "lucide-react";
 
 import { PermissionGate } from "@/components/auth/permission-gate";
@@ -98,7 +99,7 @@ export default function PayslipsPage() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   // Server-rendered payslip PDF preview (Print / Download / Open-in-tab) — never browser print.
-  const { openPreview, previewProps } = useDocumentPreview();
+  const { openPreview, previewProps } = useDocumentPreview({ onError: (message) => toast.error(message) });
   function printPayslip(ps: Payslip) {
     openPreview(() => payrollApi.payslipPdf(ps.id).then((r) => r.blob), {
       fileName: `payslip_${ps.id}.pdf`,

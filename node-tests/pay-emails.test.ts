@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PayEmailEntry, PayEmailRecipient, PayEmailStatus } from '../src/lib/api/pay-emails.ts';
-import { alreadyHas, handedOverText, historyQuery, isOpen, leftText, leftWithTheirs, matchingRecipients, orderOf, paperNote, refKey, refreshIn, REFRESH_MS, releasedText, resultText, sendingPlan, statusOf, triggerLabel, waitingText, whenText } from '../src/lib/pay-emails.ts';
+import { alreadyHas, handedOverText, historyQuery, isOpen, lastEmailOf, leftText, leftWithTheirs, matchingRecipients, orderOf, paperNote, refKey, refreshIn, REFRESH_MS, releasedText, resultText, sendingPlan, statusOf, triggerLabel, waitingText, whenText } from '../src/lib/pay-emails.ts';
 import { clockAt, momentOf, zoneOf } from '../src/lib/zone.ts';
 
 const NAIROBI = 'Africa/Nairobi';
@@ -104,6 +104,18 @@ test('a row names the paper, the status and the sender', () => {
     assert.equal(triggerLabel(mail('sent')), 'Automatic');
     assert.equal(triggerLabel(mail('sent', { trigger: 'manual', sent_by: 'Njeri M' })), 'Njeri M');
     assert.equal(triggerLabel(mail('sent', { trigger: 'manual' })), 'By hand');
+});
+
+test('a paper says where its email stands, and why', () => {
+    const about = (id: string) => lastEmailOf(rows.find((r) => r.id === id)!, NAIROBI);
+    assert.equal(about('2').label, 'Not sent yet');
+    assert.deepEqual([about('4').label, about('4').reason], ['Not ready', 'The voucher is not approved yet']);
+    assert.deepEqual([about('3').label, about('3').variant, about('3').reason], ['Failed', 'error', 'Mailbox full']);
+    assert.match(about('5').time, /^Goes out 31 Dec 2026, 18:40$/);
+    const sent = person('7', { last_email: mail('sent', { sent_at: '2026-12-31T06:00:00Z' }) });
+    assert.match(lastEmailOf(sent, NAIROBI).time, /^31 Dec 2026, 09:00$/);
+    // Sent once, and the payroll was taken back since.
+    assert.equal(lastEmailOf({ ...sent, ready: false, not_ready: 'Not approved' }, NAIROBI).reason, 'Not approved');
 });
 
 test('the notice says how many wait and when they go', () => {

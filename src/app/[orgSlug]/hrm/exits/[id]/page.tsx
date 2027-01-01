@@ -27,6 +27,7 @@ import { downloadBlob } from '@/lib/download';
 import { formatDate, todayISO } from '@/lib/format';
 
 import { ClearanceTab } from './_clearance';
+import { ExitDocuments } from './_documents';
 import { FinalPayTab } from './_final-pay';
 import { InterviewTab } from './_interview';
 
@@ -52,6 +53,7 @@ export default function ExitPage() {
                 <>
                     <Header exit={exit} orgSlug={orgSlug} canManage={canManage} />
                     <Overview exit={exit} />
+                    {seesPay && (exit.status === 'open' || exit.status === 'closed') && <ExitDocuments exit={exit} canSend={hasPermission('hrm.payroll.manage')} />}
                     <Tabs
                         tabs={[{ key: 'clearance', label: `Clearance (${exit.clearance_done}/${exit.clearance_total})` }, ...(seesPay ? [{ key: 'pay', label: 'Final pay' }] : []), { key: 'interview', label: 'Exit interview' }]}
                         active={tab}
@@ -120,11 +122,12 @@ function Header({ exit, orgSlug, canManage }: { exit: ExitDetail; orgSlug: strin
     const shut = () => setDialog(null);
     const { openPreview, previewProps } = useDocumentPreview({ onError: (m) => toast.error(m) });
     const running = exit.status === 'open' || exit.status === 'requested';
+    const fileName = (format: 'pdf' | 'docx') => `certificate-of-service-${exit.employee.name.trim().replace(/\s+/g, '-').toLowerCase()}.${format}`;
 
     const word = () =>
         exitsApi
             .certificate(exit.id, 'docx')
-            .then((f) => downloadBlob(f.blob, f.fileName))
+            .then((f) => downloadBlob(f.blob, fileName('docx')))
             .catch((e) => toast.error(extractApiError(e, 'Failed to make the certificate')));
 
     return (
@@ -143,7 +146,7 @@ function Header({ exit, orgSlug, canManage }: { exit: ExitDetail; orgSlug: strin
                     <>
                         {(exit.status === 'open' || exit.status === 'closed') && (
                             <>
-                                <Button size="sm" variant="outline" onClick={() => openPreview(() => exitsApi.certificate(exit.id, 'pdf').then((r) => r.blob), { fileName: `certificate-of-service-${exit.employee.name}.pdf`, title: 'Certificate of service' })}>
+                                <Button size="sm" variant="outline" onClick={() => openPreview(() => exitsApi.certificate(exit.id, 'pdf').then((r) => r.blob), { fileName: fileName('pdf'), title: 'Certificate of service' })}>
                                     <FileText className="mr-1.5 size-4" /> Certificate
                                 </Button>
                                 <Button size="sm" variant="outline" onClick={word}>

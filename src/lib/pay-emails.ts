@@ -42,6 +42,15 @@ export const alreadyHas = (r: Pick<Addressee, 'last_email'>) => ['sending', 'sen
 /** Nothing was sent, nothing waits and nobody handed it over. */
 export const isOpen = (r: Pick<Addressee, 'last_email'>) => !alreadyHas(r) && r.last_email?.status !== 'scheduled';
 
+/** Where the email about a paper stands: a word with its colour, the time and the reason. */
+export function lastEmailOf({ last_email: last, ready, not_ready = '' }: Pick<PayEmailRecipient, 'last_email' | 'ready' | 'not_ready'>, zone: string): { label: string; variant: BadgeVariant; time: string; reason: string } {
+    if (!last) return ready ? { label: 'Not sent yet', variant: 'outline', time: '', reason: '' } : { label: 'Not ready', variant: 'outline', time: '', reason: not_ready || 'It has to be approved first.' };
+    const waits = last.status === 'scheduled';
+    const time = formatDateTime(waits ? last.scheduled_at : (last.sent_at ?? last.updated_at), zone);
+    const { label, variant } = statusOf(last.status);
+    return { label, variant, time: waits ? `Goes out ${time}` : time, reason: last.reason || (ready ? '' : not_ready) };
+}
+
 /** What the list of people can be narrowed to besides the usual filters. */
 export const RECIPIENT_STATES = [
     { value: 'not_sent', label: 'Not sent yet' },
