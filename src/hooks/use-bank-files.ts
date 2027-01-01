@@ -48,6 +48,20 @@ export const useBankFileSample = (template: BankFileTemplate | null) =>
 
 export const usePayingAccounts = () => useQuery({ queryKey: [KEY, 'accounts'], queryFn: bankFilesApi.accounts });
 
+/** Saves the typed details of the paying account in Treasury, where every service reads them. */
+export function useSavePayingAccount() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: bankFilesApi.saveAccount,
+        // Wait for the list, so the saved account can be chosen at once.
+        onSuccess: () => {
+            toast.success('Saved in Treasury');
+            return qc.invalidateQueries({ queryKey: [KEY, 'accounts'] });
+        },
+        onError: (e) => toast.error(extractApiError(e, 'The account could not be saved in Treasury'))
+    });
+}
+
 /** Who the file pays and who not. It is always asked again, because people and approvals change. */
 export function useBankFilePreview(request: BankFileRequest | null, people: BankFilePeople) {
     return useQuery({

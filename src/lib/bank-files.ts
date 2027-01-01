@@ -40,6 +40,14 @@ export function startPayer(accounts: PayingAccount[], saved: BankFilePayer | und
     return accounts.length === 1 ? { account_id: accounts[0].id } : {};
 }
 
+/** What was typed about the paying account and Treasury does not have yet, once it is complete. */
+export function unsavedPayer(accounts: PayingAccount[], payer: BankFilePayer): BankFilePayer | null {
+    if (!/^\d{5}$/.test(payer.sort_code ?? '')) return null;
+    const chosen = accounts.find((a) => a.id === payer.account_id);
+    if (chosen) return chosen.sort_code ? null : { account_id: chosen.id, sort_code: payer.sort_code };
+    return payer.name && payer.bank && payer.account ? payer : null;
+}
+
 /** The settings that go with a kind of file. */
 export const withFormat = (format: BankFileTemplate['format']): Partial<BankFileTemplate> => ({ format, extension: { text: 'txt', csv: 'csv', excel: 'xlsx' }[format] });
 

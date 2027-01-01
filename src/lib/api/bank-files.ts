@@ -59,6 +59,9 @@ export interface BankFileTemplates {
 
 export interface BankFilePayer {
     account_id?: string;
+    /** Name, bank and number of an account that is not in Treasury. */
+    name?: string;
+    bank?: string;
     account?: string;
     sort_code?: string;
 }
@@ -140,6 +143,8 @@ export const bankFilesApi = {
     /** Two made-up people in a template that is being edited. */
     sample: (template: BankFileTemplate) => apiClient.post<{ rows: string[][] }>(`${BASE}/sample`, template),
     accounts: () => apiClient.get<PayingAccounts>(`${BASE}/accounts`),
+    /** Saves what was typed about the paying account in Treasury. */
+    saveAccount: (payer: BankFilePayer) => apiClient.put<PayingAccount>(`${BASE}/accounts`, payer),
     preview: (request: BankFileRequest, people: BankFilePeople) => apiClient.post<BankFilePreview>(withPeople(`${BASE}/preview`, people), request),
     /** `total` is the one of the preview: the API refuses when the payments changed since. */
     download: (request: BankFileRequest, people: BankFilePeople, total: string) =>

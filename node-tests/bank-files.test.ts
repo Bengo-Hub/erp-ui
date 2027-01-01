@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PayingAccount } from '../src/lib/api/bank-files.ts';
-import { bankFilePath, columnOptions, fixFor, formatName, headLines, isBankFileSource, moveColumn, startPayer, withField, withFormat } from '../src/lib/bank-files.ts';
+import { bankFilePath, columnOptions, fixFor, formatName, headLines, isBankFileSource, moveColumn, startPayer, unsavedPayer, withField, withFormat } from '../src/lib/bank-files.ts';
 
 const account = (id: string): PayingAccount => ({ id, name: 'Main', bank: 'Example Bank', account: '0011', sort_code: '01100' });
 
@@ -33,6 +33,16 @@ test('the paying account starts with the one used last time', () => {
     assert.deepEqual(startPayer(both, { account_id: 'gone' }), {});
     assert.deepEqual(startPayer([account('a')], undefined), { account_id: 'a' });
     assert.deepEqual(startPayer(both, undefined), {});
+});
+
+test('typed account details can be saved in Treasury once they are complete', () => {
+    const blank = { ...account('a'), sort_code: '' };
+    assert.deepEqual(unsavedPayer([blank], { account_id: 'a', sort_code: '01303' }), { account_id: 'a', sort_code: '01303' });
+    assert.equal(unsavedPayer([blank], { account_id: 'a', sort_code: '303' }), null);
+    assert.equal(unsavedPayer([account('a')], { account_id: 'a', sort_code: '01303' }), null);
+    const typed = { name: 'Wages', bank: 'Example Bank', account: '7788', sort_code: '68001' };
+    assert.deepEqual(unsavedPayer([account('a')], typed), typed);
+    assert.equal(unsavedPayer([], { ...typed, bank: '' }), null);
 });
 
 test('a column moves one place and stops at the ends', () => {
