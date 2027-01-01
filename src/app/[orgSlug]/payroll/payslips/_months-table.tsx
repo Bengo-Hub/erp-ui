@@ -20,8 +20,7 @@ const monthOf = (m: PayrollMonth) => m.payment_period.slice(0, 7);
 const COLUMNS: Column<PayrollMonth>[] = [
     { header: 'Payroll month', cell: (m) => <span className="font-semibold">{formatMonth(m.payment_period)}</span> },
     { header: 'Payslips', ...right, cell: (m) => m.payslips },
-    { header: 'Basic pay', ...right, cell: (m) => formatMoney(m.basic_pay) },
-    { header: 'Earnings', ...right, cell: (m) => formatMoney(m.total_earnings) },
+    { header: 'Gross pay', ...right, cell: (m) => formatMoney(m.gross_pay) },
     { header: 'Net pay', className: 'text-right font-semibold', headerClassName: 'text-right', cell: (m) => formatMoney(m.net_pay) },
     {
         header: 'Status',
@@ -35,8 +34,7 @@ const COLUMNS: Column<PayrollMonth>[] = [
 const PRINT: PrintColumn<PayrollMonth>[] = [
     { header: 'Payroll month', text: (m) => formatMonth(m.payment_period), width: 1.3 },
     { header: 'Payslips', text: (m) => String(m.payslips), number: true },
-    { header: 'Basic pay', text: (m) => m.basic_pay, number: true },
-    { header: 'Earnings', text: (m) => m.total_earnings, number: true },
+    { header: 'Gross pay', text: (m) => m.gross_pay, number: true },
     { header: 'Net pay', text: (m) => m.net_pay, number: true },
     { header: 'Status', text: (m) => monthStage(m).label, width: 1.3 }
 ];

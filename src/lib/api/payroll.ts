@@ -489,8 +489,7 @@ export interface PayrollMonth extends PayrollCounts {
     /** The first day of the month. */
     payment_period: string;
     payslips: number;
-    basic_pay: string;
-    total_earnings: string;
+    gross_pay: string;
     net_pay: string;
 }
 

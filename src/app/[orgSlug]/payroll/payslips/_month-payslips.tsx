@@ -89,8 +89,7 @@ export function MonthPayslips({ month, filters, fields }: { month: string; filte
                     <CardContent className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex flex-wrap gap-x-8 gap-y-2">
                             <Figure label="Payslips" value={totals.payslips} />
-                            <Figure label="Basic pay" value={formatMoney(totals.basic_pay)} />
-                            <Figure label="Earnings" value={formatMoney(totals.total_earnings)} />
+                            <Figure label="Gross pay" value={formatMoney(totals.gross_pay)} />
                             <Figure label="Net pay" value={formatMoney(totals.net_pay)} />
                         </div>
                         <PermissionGate permission={['hrm.payroll.process', 'approvals.decide', 'hrm.payroll.disburse']}>
