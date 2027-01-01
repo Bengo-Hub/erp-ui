@@ -8,6 +8,7 @@
 import { authAdminClient } from '@/lib/api/auth-admin-client';
 import { apiClient } from '@/lib/api/client';
 import { type Paginated } from '@/lib/api/drf';
+import { type NumberFormat } from '@/lib/document-numbers';
 
 export interface RegionalSettings {
     id?: number;
@@ -125,39 +126,15 @@ export const brandingSettingsApi = {
     get: () => apiClient.get<BrandingSettings>(`/business/public-branding`)
 };
 
-/** Per-tenant document-numbering sequence (e.g. payslip → PAY-2026-000123). */
-export interface DocumentSequence {
-    id?: string;
+/** One kind of number of the company, with the number that comes next. */
+export interface DocumentSequence extends NumberFormat {
     doc_type: string;
-    prefix?: string;
-    separator?: string;
-    date_format?: string;
-    padding?: number;
-    reset_freq?: string;
-    current_val?: number;
-    [key: string]: unknown;
+    current_val: number;
+    next_val: number;
+    next: string;
 }
-
-/** Known erp-api document types that support numbering sequences. */
-export const DOC_TYPES = [
-    { value: 'payslip', label: 'Payslip' },
-    { value: 'payroll_report', label: 'Payroll Report' },
-    { value: 'p9', label: 'P9 Tax Card' },
-    { value: 'p10a', label: 'P10A Return' },
-    { value: 'muster_roll', label: 'Muster roll' },
-    { value: 'payment_voucher', label: 'Payment voucher' },
-    { value: 'employee_number', label: 'Staff number' }
-] as const;
-
-export const RESET_FREQUENCIES = [
-    { value: 'never', label: 'Never' },
-    { value: 'daily', label: 'Daily' },
-    { value: 'monthly', label: 'Monthly' },
-    { value: 'yearly', label: 'Yearly' }
-] as const;
 
 export const businessSequencesApi = {
     list: () => apiClient.get<Paginated<DocumentSequence> | DocumentSequence[]>(`/business/sequences`),
-    // erp-api upserts by doc_type (no id, no delete) — PUT /business/sequences.
-    upsert: (data: Partial<DocumentSequence>) => apiClient.put<DocumentSequence>(`/business/sequences`, data)
+    save: (data: NumberFormat & { doc_type: string }) => apiClient.put<DocumentSequence>(`/business/sequences`, data)
 };

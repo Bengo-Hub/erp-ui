@@ -12,7 +12,6 @@ import {
   pickSettings,
   regionalSettingsApi,
   type BusinessSettings,
-  type DocumentSequence,
   type RegionalSettings,
 } from "@/lib/api/settings";
 import { zoneOf } from "@/lib/zone";
@@ -73,12 +72,12 @@ export function useDocumentSequences() {
 export function useSaveDocumentSequence() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: Partial<DocumentSequence>) => businessSequencesApi.upsert(data),
+    mutationFn: businessSequencesApi.save,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["settings", "sequences"] });
-      toast.success("Numbering sequence saved");
+      toast.success("Number format saved");
     },
-    onError: (e) => toast.error(extractApiError(e, "Failed to save numbering sequence")),
+    onError: (e) => toast.error(extractApiError(e, "The number format was not saved")),
   });
 }
 

@@ -27,6 +27,18 @@ export function useEmployee(id: number | string | undefined) {
     });
 }
 
+/** The staff number the next employee gets. Read again each time the form opens. */
+export function useNextStaffNumber(enabled: boolean) {
+    return useQuery({
+        queryKey: [KEY, 'next-number'],
+        queryFn: () => employeesApi.nextNumber(),
+        enabled,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false
+    });
+}
+
 /** Company assets in the employee's name, "me" for the signed-in person. */
 export function useHeldAssets(employeeId: string) {
     return useQuery({

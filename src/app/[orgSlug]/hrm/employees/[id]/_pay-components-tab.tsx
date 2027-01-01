@@ -63,7 +63,7 @@ function monthsText(a: EmployeeComponent): string {
  * left out of an item for everybody, or get another amount; that row then stands in for the company's
  * rule until it is removed. A component the company switches off stops applying even if it is listed.
  */
-export function PayComponentsTab({ employeeId }: { employeeId: string }) {
+export function PayComponentsTab({ employeeId, staffNumber }: { employeeId: string; staffNumber: string }) {
     const params = useParams();
     const orgSlug = params?.orgSlug as string;
     const { data, isLoading, error, refetch } = useEmployeeComponents(employeeId);
@@ -122,7 +122,9 @@ export function PayComponentsTab({ employeeId }: { employeeId: string }) {
             calculation: pct > 0 && c?.category !== 'Benefits' ? 'percentage' : 'amount',
             percentage: pct > 0 ? String(pct) : '',
             percent_of: c?.percent_of === 'gross' ? 'gross' : 'basic',
-            amount: Number(c?.amount ?? 0) > 0 ? String(c?.amount) : ''
+            amount: Number(c?.amount ?? 0) > 0 ? String(c?.amount) : '',
+            // Most in-house welfare funds number their members like the staff.
+            reference: c?.code === 'sacco' ? staffNumber : ''
         }));
     };
 

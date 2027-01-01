@@ -144,7 +144,7 @@ export default function EmployeeProfilePage() {
                     {tab === 'pay-components' && (
                         <div className="space-y-4">
                             <PaySummary employeeId={id} />
-                            <PayComponentsTab employeeId={id} />
+                            <PayComponentsTab employeeId={id} staffNumber={employee.employee_number ?? ''} />
                         </div>
                     )}
                     {tab === 'bank' && <BankTab employeeId={id} />}

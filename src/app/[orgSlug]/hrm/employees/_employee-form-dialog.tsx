@@ -11,7 +11,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Stepper } from '@/components/ui/stepper';
 import { useEmployeeOptions } from '@/hooks/use-employee-options';
-import { useSaveEmployee } from '@/hooks/use-employees';
+import { useNextStaffNumber, useSaveEmployee } from '@/hooks/use-employees';
 import { useJobTitles } from '@/hooks/use-hrm-settings';
 import { useDepartmentOptions, useJobGroupOptions } from '@/hooks/use-option-hooks';
 import { normalizeList } from '@/lib/api/drf';
@@ -28,6 +28,7 @@ const employeeSchema = z.object({
     national_id: optionalNationalId,
     kra_pin: optionalKraPin,
     gender: z.string().optional(),
+    employee_number: z.string().trim().max(40, 'Up to 40 characters').optional(),
     date_of_birth: optionalPastOrTodayDate,
     employment_type: z.string().optional(),
     date_joined: z.string().trim().optional(),
@@ -46,7 +47,7 @@ const employeeSchema = z.object({
 type FormValues = z.infer<typeof employeeSchema>;
 
 function toFormValues(e?: Employee | null): FormValues {
-    if (!e) return { first_name: '', last_name: '', is_director: false, is_shareholder: false };
+    if (!e) return { first_name: '', last_name: '', employee_number: '', is_director: false, is_shareholder: false };
     const idOf = (v: unknown) => (v && typeof v === 'object' && 'id' in v ? String((v as { id: number }).id) : v != null ? String(v) : '');
     return {
         first_name: e.first_name ?? '',
@@ -57,6 +58,7 @@ function toFormValues(e?: Employee | null): FormValues {
         national_id: e.national_id ?? '',
         kra_pin: e.kra_pin ?? e.pin_no ?? '',
         gender: e.gender ?? '',
+        employee_number: e.employee_number ?? '',
         date_of_birth: (e.date_of_birth ?? '').slice(0, 10),
         employment_type: e.employment_type ?? '',
         date_joined: (e.date_joined ?? '').slice(0, 10),
@@ -93,6 +95,8 @@ export function EmployeeFormDialog({ open, employee, onClose, onCreated }: { ope
     const { options: allEmployees, isLoading: employeesLoading } = useEmployeeOptions();
     const managerOptions = allEmployees.filter((o) => o.value !== String(employee?.id ?? ''));
 
+    const nextNumber = useNextStaffNumber(open && !isEdit).data?.number ?? '';
+
     const [step, setStep] = useState(0);
     const {
         register,
@@ -100,6 +104,8 @@ export function EmployeeFormDialog({ open, employee, onClose, onCreated }: { ope
         handleSubmit,
         reset,
         trigger,
+        getFieldState,
+        setValue,
         formState: { errors }
     } = useForm<FormValues>({
         resolver: zodResolver(employeeSchema)
@@ -113,6 +119,9 @@ export function EmployeeFormDialog({ open, employee, onClose, onCreated }: { ope
     useEffect(() => {
         if (open) reset(toFormValues(employee));
     }, [open, employee, reset]);
+    useEffect(() => {
+        if (open && !isEdit && nextNumber && !getFieldState('employee_number').isDirty) setValue('employee_number', nextNumber);
+    }, [open, isEdit, nextNumber, getFieldState, setValue]);
 
     const next = async () => {
         const ok = await trigger(['first_name', 'last_name', 'email', 'phone_number', 'national_id', 'kra_pin', 'date_of_birth']);
@@ -126,6 +135,8 @@ export function EmployeeFormDialog({ open, employee, onClose, onCreated }: { ope
         Object.keys(payload).forEach((k) => {
             if (payload[k] === '' || payload[k] === undefined) delete payload[k];
         });
+        // The suggested number is given out by the server, so two people adding staff at once do not clash.
+        if (!isEdit && v.employee_number === nextNumber) delete payload.employee_number;
         // On edit an empty manager is sent as "" so removing the manager clears it.
         if (isEdit && !v.reports_to_id) payload.reports_to_id = '';
         // Likewise a removed middle name, date joined or job group.
@@ -224,6 +235,9 @@ export function EmployeeFormDialog({ open, employee, onClose, onCreated }: { ope
                 <div className={step === 1 ? undefined : 'hidden'}>
                     <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employment</h3>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <Field label="Staff Number" help={isEdit ? 'A welfare number that is the same changes with it.' : 'The next free number. You can type another one.'} error={errors.employee_number?.message}>
+                            <Input {...register('employee_number')} />
+                        </Field>
                         <Field label="Department">
                             <Controller
                                 control={control}

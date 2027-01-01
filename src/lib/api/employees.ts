@@ -228,7 +228,9 @@ export const employeesApi = {
     heldAssets: (id: string) => apiClient.get<HeldAssets>(`${EMP}/employees/${id}/assets`),
     // Leaving goes through an exit (lib/api/exits.ts); erp-api calls the exit off on reinstatement.
     reinstate: (id: number | string) => apiClient.patch<Employee>(`${EMP}/employees/${id}/`, { terminated: false }),
-    // Re-issues SLUG/YYYY/### staff numbers to every employee of the tenant (admin action).
+    /** The staff number a new employee gets when HR types none. */
+    nextNumber: () => apiClient.get<{ number: string }>(`${EMP}/employees/next-number`),
+    // Gives every employee a new staff number, from the first one on.
     renumber: () => apiClient.post<{ status: string; renumbered: number }>(`${EMP}/employees/renumber`, {}),
 
     // Brings in branches and staff logins of the tenant from auth. Safe to repeat.
