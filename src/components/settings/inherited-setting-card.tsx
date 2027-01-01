@@ -14,6 +14,11 @@ export interface SettingEditor<T> {
     canEdit: boolean;
     /** Badge that says whether a field follows the platform. */
     source: (field: keyof T & string) => ReactNode;
+    /** Whether the saved value of a field is their own. */
+    isOwn: (field: keyof T & string) => boolean;
+    /** Takes one field back to the platform's value and keeps the others. */
+    restore: (field: keyof T & string) => void;
+    restoring: boolean;
 }
 
 /**
@@ -26,6 +31,7 @@ export function InheritedSettingCard<T extends object>({
     canEdit,
     title,
     description,
+    problem,
     children
 }: {
     path: string;
@@ -33,9 +39,12 @@ export function InheritedSettingCard<T extends object>({
     canEdit: boolean;
     title: string;
     description: string;
+    /** What keeps the draft from being saved, in words. */
+    problem?: (draft: T) => string | null;
     children: (editor: SettingEditor<T>) => ReactNode;
 }) {
-    const { query, draft, set, isOwn, customised, dirty, save, reset } = useInheritedSetting<T>(path, scope);
+    const { query, draft, set, isOwn, customised, dirty, save, reset, restore } = useInheritedSetting<T>(path, scope);
+    const stop = draft && dirty ? problem?.(draft) : null;
     const own = scope === 'platform' ? 'Changed' : 'Customised';
     const inherited = scope === 'platform' ? 'Built in' : 'Platform default';
     const source = (field: keyof T & string) => (
@@ -58,10 +67,15 @@ export function InheritedSettingCard<T extends object>({
                 <LoadingState />
             ) : (
                 <div className="space-y-4 p-4">
-                    {children({ draft, set, canEdit, source })}
+                    {children({ draft, set, canEdit, source, isOwn, restore: (field) => restore.mutate(field), restoring: restore.isPending })}
+                    {stop && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {stop}
+                        </p>
+                    )}
                     {canEdit && (
                         <div className="flex flex-wrap gap-2">
-                            <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
+                            <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || !!stop || save.isPending || restore.isPending}>
                                 {save.isPending ? 'Saving' : 'Save'}
                             </Button>
                             {customised && (
