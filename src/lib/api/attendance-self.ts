@@ -23,7 +23,8 @@ export interface MyAttendanceToday {
   record: AttendanceRecord | null;
   shift: MyShift | null;
   sites: WorkSite[];
-  policy: { geo_mode: GeoMode; require_photo: boolean; geo_tolerance_m?: number };
+  /** Somebody in the field (attendance_mode) clocks in anywhere, whatever the geo mode says. */
+  policy: { geo_mode: GeoMode; require_photo: boolean; geo_tolerance_m?: number; attendance_mode?: "site" | "field" | "none" };
 }
 
 export interface ClockPayload {
@@ -35,6 +36,8 @@ export interface ClockPayload {
 }
 
 export interface FenceResult {
+  /** False when the place was not compared with a work site, because there is none or nobody asks. */
+  checked: boolean;
   inside: boolean;
   distance_m: number;
   site_id?: string;

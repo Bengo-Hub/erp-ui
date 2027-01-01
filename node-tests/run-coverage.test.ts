@@ -38,6 +38,17 @@ test('old amounts, people who left and people without a salary have their own wo
     assert.match(groups[1].people[0].detail, /^Payslip .*80.*, now .*100/);
 });
 
+test('days nobody checked are named once per person', () => {
+    const day = (id: string, message: string) => ({ employee_id: id, employee_name: `Demo ${id}`, level: 'check', code: 'empty_days', message });
+    const [group, ...rest] = coverageGroups(coverage({ attendance: [day('1', 'Empty: 27 December.'), day('2', 'No clock-out: 3 December.'), day('1', 'No clock-out: 4 December.')] }));
+    assert.equal(rest.length, 0);
+    assert.equal(group.title, '2 people are paid for days nobody has checked');
+    assert.deepEqual(
+        group.people.map((p) => p.detail),
+        ['Empty: 27 December. No clock-out: 4 December.', 'No clock-out: 3 December.']
+    );
+});
+
 test('names read like a sentence', () => {
     assert.equal(namesText([]), '');
     assert.equal(namesText(['Ann', 'Ben']), 'Ann and Ben');

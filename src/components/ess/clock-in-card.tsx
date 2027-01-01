@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/states";
 import { useClock, useMyAttendanceToday, useUploadClockPhoto } from "@/hooks/use-attendance-self";
 import { useCurrentPosition } from "@/hooks/use-current-position";
 import { type ClockResult } from "@/lib/api/attendance-self";
+import { clockOutcome } from "@/lib/attendance-review";
 import { formatTime } from "@/lib/format";
 import { formatDistance, nearestSite } from "@/lib/geo";
 import { cn } from "@/lib/utils";
@@ -65,6 +66,10 @@ export function ClockInCard() {
 
   const { policy, sites, shift } = data;
   const needPhoto = policy.require_photo && direction === "in";
+  // Only work sites count: no clock-in from elsewhere, and none at all while no site is set up.
+  const onlyAtWork = policy.geo_mode === "block" && policy.attendance_mode !== "field";
+  const nowhere = onlyAtWork && !sites.length;
+  const outcome = result && clockOutcome(result, formatDistance);
   const busy = position.locating || upload.isPending || clock.isPending;
   const fix = position.fix;
   const near = fix && sites.length ? nearestSite(fix.lat, fix.lng, sites, policy.geo_tolerance_m ?? 0) : null;
@@ -75,7 +80,7 @@ export function ClockInCard() {
     const at = await position.locate();
     if (!at) return;
     const here = sites.length ? nearestSite(at.lat, at.lng, sites, policy.geo_tolerance_m ?? 0) : null;
-    if (policy.geo_mode === "block" && here && !here.inside) {
+    if (onlyAtWork && here && !here.inside) {
       setBlocked(
         `You are ${formatDistance(here.distanceM)} from ${here.site.name}. Clocking ${direction} works only inside your work site.`,
       );
@@ -122,7 +127,10 @@ export function ClockInCard() {
         )}
       </div>
 
-      {!checkedOut && (
+      {!checkedOut && nowhere && (
+        <Notice tone="info">Clocking in from a phone works only at work, and no work site is set up yet. Use the clock-in station, or ask HR to set up the work site.</Notice>
+      )}
+      {!checkedOut && !nowhere && (
         <>
           {needPhoto && <PhotoCapture value={photo} onChange={setPhoto} />}
           <Field label="Note (optional)" htmlFor="clock-note">
@@ -159,14 +167,7 @@ export function ClockInCard() {
 
       {position.message && <Notice tone="warn">{position.message}</Notice>}
       {blocked && <Notice tone="warn">{blocked}</Notice>}
-      {result?.fence && (
-        <Notice tone={result.flagged ? "warn" : "ok"}>
-          {result.fence.inside
-            ? `Inside ${result.fence.site_name ?? "your work site"}.`
-            : `${formatDistance(result.fence.distance_m)} from ${result.fence.site_name ?? "your work site"}.`}
-          {result.flagged && " Your manager will review this punch."}
-        </Notice>
-      )}
+      {outcome && <Notice tone={outcome.tone}>{outcome.text}</Notice>}
       {!result && !blocked && near && (
         <Notice tone="info">
           {near.inside

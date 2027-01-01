@@ -2,6 +2,18 @@
 
 **Last updated:** 2027-01-01. Built by checking `docs/revamp-plan.md`, `docs/sprints/*.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. Backend gaps live in `erp/erp-api/docs/backlog.md`.
 
+## Done (attendance to check before it is paid, 2027-01-02)
+
+- Attendance Records has a "To check" filter and shows which days are flagged or have no clock-out. A manager answers a flagged day with "At work" or "Not at work", and the person gets a message when the answer is no. Check Out asks for the time when the day is over.
+- Every page that shows payslips of an open payroll names the people who are paid for days nobody checked, next to who is missing from the run.
+- The clock-in card tells apart "outside the work site" and "no work site is set up", and field staff are never stopped by it.
+- Rules and sources: `erp/erp-api/docs/time-attendance.md`.
+
+Open:
+
+- A roster that changes also changes how past days look (late, planned). A rule for past days is missing.
+- A changed M-Pesa number is not named before a payroll, only a changed bank account.
+
 ## Done (emails about pay, 2027-01-01)
 
 - Email Pay Slips lists everybody who was paid in a month, not only people on a salary: payslips, final payslips, consultant vouchers, casual payments and exit documents. Send now, schedule, or mark as handed over. A missing address is typed in the list. The History tab shows every email with its status and reason, with filters, print, stop and send again.
@@ -16,7 +28,6 @@ Open:
 
 - These pages have not been used in a browser yet, and no email was sent from them.
 - erp-api resets an inherited setting only as a whole. "Back to the default text" therefore resets and stores the other own values again, in two calls.
-- `status`, `search` and `repeat` of casual payments, and every filter of consultant vouchers except `status`, have no effect until erp-api reads them.
 
 ## Done (payroll records, 2026-12-31)
 

@@ -61,11 +61,11 @@ export function AttendanceSettingsCard({ scope, canEdit }: { scope: SettingScope
                                     </>
                                 }
                                 htmlFor="geo_mode"
-                                help="Flag keeps the punch and sends it for approval."
+                                help="Flag keeps the clock-in and lists the day under Attendance Records, To check. While no work site is set up, every phone clock-in counts as outside. Field staff clock in anywhere."
                             >
                                 <Select id="geo_mode" value={draft.geo_mode} disabled={!canEdit} onChange={(e) => set({ geo_mode: e.target.value as GeoMode })}>
                                     <option value="off">Allow, no location check</option>
-                                    <option value="flag">Allow and flag for approval</option>
+                                    <option value="flag">Allow and flag for a manager</option>
                                     <option value="block">Refuse the clock-in</option>
                                 </Select>
                             </Field>
@@ -130,7 +130,7 @@ export function AttendanceSettingsCard({ scope, canEdit }: { scope: SettingScope
                             <Num editor={editor} field="ot_multiplier" label="Overtime rate (times hourly pay)" help="For example 1.5." step="0.05" />
                             <Num editor={editor} field="holiday_multiplier" label="Public holiday rate (times hourly pay)" help="For example 2." step="0.05" />
                             <Toggle editor={editor} field="payroll_overtime_enabled" label="Pay overtime and holiday work in payroll" help="Off keeps the hours as information only." />
-                            <Toggle editor={editor} field="overtime_requires_approval" label="Pay only overtime that was approved" />
+                            <Toggle editor={editor} field="overtime_requires_approval" label="Pay only overtime that was approved" help="Off pays every hour somebody clocks out late." />
                         </Section>
                     </>
                 );

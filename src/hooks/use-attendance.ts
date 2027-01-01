@@ -42,16 +42,29 @@ export function useCheckIn() {
     });
 }
 
-/** Manual check-out (POST /records/{id}/check-out). */
+/** Manual check-out (POST /records/{id}/check-out), now or at the time given. */
 export function useCheckOut() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (id: number | string) => attendanceApi.checkOut(id),
+        mutationFn: ({ id, time }: { id: number | string; time?: string }) => attendanceApi.checkOut(id, { check_out: time || undefined }),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['attendance-records'] });
             toast.success('Checked out');
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to check out'))
+    });
+}
+
+/** A manager's answer to a flagged day (POST /records/{id}/answer-flag). */
+export function useAnswerFlag() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, ...answer }: { id: number | string; at_work: boolean; note?: string }) => attendanceApi.answerFlag(id, answer),
+        onSuccess: (_res, answer) => {
+            qc.invalidateQueries({ queryKey: ['attendance-records'] });
+            toast.success(answer.at_work ? 'Confirmed, the day is paid' : 'The day counts as absent');
+        },
+        onError: (e) => toast.error(extractApiError(e, 'Could not save the answer'))
     });
 }
 

@@ -1,8 +1,8 @@
-import type { CoveragePerson, RunCoverage } from './api/payroll.ts';
+import type { CoveragePerson, PayrollIssue, RunCoverage } from './api/payroll.ts';
 import { formatCurrency, formatMonth } from './format.ts';
 
 export interface CoverageGroup {
-    key: 'missing' | 'changed' | 'extra' | 'left_out';
+    key: 'missing' | 'changed' | 'extra' | 'left_out' | 'attendance';
     title: string;
     /** What to do about it. */
     hint: string;
@@ -20,6 +20,22 @@ const money = (value?: string) => formatCurrency(value ?? 0);
 export function namesText(names: string[]): string {
     if (names.length > NAMED) return `${names.slice(0, NAMED).join(', ')} and ${names.length - NAMED} more`;
     return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? '');
+}
+
+/** Paid days that are empty, flagged or without a clock-out. Somebody can have more than one kind. */
+function attendanceGroup(issues: PayrollIssue[]): CoverageGroup {
+    const people = new Map<string, CoverageGroup['people'][number]>();
+    for (const i of issues) {
+        const known = people.get(i.employee_id);
+        people.set(i.employee_id, known ? { ...known, detail: `${known.detail} ${i.message}` } : person(i, i.message));
+    }
+    return {
+        key: 'attendance',
+        title: people.size === 1 ? '1 person is paid for days nobody has checked' : `${people.size} people are paid for days nobody has checked`,
+        hint: 'Fill in the month sheet or check the attendance records. Run the payroll again if a day changes.',
+        people: [...people.values()],
+        rerun: false
+    };
 }
 
 /** What does not agree between the payslips of a month and the pay as it is now, the worst first. */
@@ -53,7 +69,8 @@ export function coverageGroups(c: RunCoverage): CoverageGroup[] {
             hint: 'Check whether they should be paid.',
             people: c.extra.map((p) => person(p, `Payslip ${money(p.payslip_net)}`)),
             rerun: false
-        }
+        },
+        attendanceGroup(c.attendance ?? [])
     ];
     return groups.filter((g) => g.people.length > 0);
 }

@@ -517,6 +517,8 @@ export interface RunCoverage {
     extra: CoveragePerson[];
     /** No payslip until HR fills in what the message names. */
     left_out: PayrollIssue[];
+    /** Days of an open payroll that are paid although they are empty, flagged or without a clock-out. */
+    attendance?: PayrollIssue[];
 }
 
 /** Where a period's run stands: approval, posting and payment counts, and the open actions. */

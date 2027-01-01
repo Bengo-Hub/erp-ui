@@ -1,6 +1,6 @@
 "use client";
 
-import { FilePen, LogIn, LogOut } from "lucide-react";
+import { FilePen, LogIn, LogOut, ShieldQuestion } from "lucide-react";
 import { useState } from "react";
 
 import { RegularisationDialog, type CorrectionSeed } from "@/components/attendance/regularisation-dialog";
@@ -14,15 +14,19 @@ import { FilteredTable } from "@/components/ui/filtered-table";
 import { Field } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/page-header";
 import { useAppPermissions } from "@/hooks/use-app-permissions";
-import { useAttendanceRecords, useAttendanceStaff, useCheckIn, useCheckOut } from "@/hooks/use-attendance";
+import { useAttendanceRecords, useAttendanceStaff, useCheckIn } from "@/hooks/use-attendance";
 import { useFilters } from "@/hooks/use-filters";
 import { useOutletOptions } from "@/hooks/use-option-hooks";
 import { PEOPLE, usePeopleFields } from "@/hooks/use-people-fields";
 import { attendanceApi, type AttendanceRecord } from "@/lib/api/attendance";
+import { REVIEW_CHOICES, reviewNotes } from "@/lib/attendance-review";
 import { type FilterField } from "@/lib/filters";
 import { formatDate, formatTime } from "@/lib/format";
+import { formatDistance } from "@/lib/geo";
 import { type PrintColumn } from "@/lib/print-sheet";
 import { recordShift } from "@/lib/shift-text";
+
+import { AnswerFlagDialog, CheckOutDialog } from "./_record-dialogs";
 
 const VIEW = "hrm.attendance.view";
 const MANAGE = "hrm.attendance.manage";
@@ -35,6 +39,8 @@ const STATUSES = [
 ];
 const STATUS_LABELS = Object.fromEntries(STATUSES.map((s) => [s.value, s.label]));
 
+const openPoints = (r: AttendanceRecord) => reviewNotes(r as { review?: string[]; metadata?: Record<string, unknown> }, formatDistance);
+
 const PRINT_COLUMNS: PrintColumn<AttendanceRecord>[] = [
   { header: "Staff number", text: (r) => r.employee_number as string | undefined, width: 1.3 },
   { header: "Name", text: (r) => r.employee_name, width: 1.8 },
@@ -44,18 +50,25 @@ const PRINT_COLUMNS: PrintColumn<AttendanceRecord>[] = [
   { header: "Out", text: (r) => (r.check_out ? formatTime(r.check_out) : ""), center: true },
   { header: "Hours", text: (r) => r.hours_worked, number: true },
   { header: "Status", text: (r) => STATUS_LABELS[r.status ?? ""] ?? r.status },
+  { header: "To check", text: (r) => openPoints(r).map((n) => n.label).join(", "), width: 1.3 },
 ];
 
 export default function AttendanceRecordsPage() {
   const { hasPermission } = useAppPermissions();
-  const filters = useFilters({ ...PEOPLE, status: "", from: "", to: "" });
+  const filters = useFilters({ ...PEOPLE, status: "", review: "", from: "", to: "" });
   // Without the view permission the list holds the person's own records only.
   const people = usePeopleFields(hasPermission(VIEW));
-  const fields: FilterField[] = [...people, { kind: "period", label: "Period" }, { kind: "choice", key: "status", label: "Status", options: STATUSES }];
+  const fields: FilterField[] = [
+    ...people,
+    { kind: "period", label: "Period" },
+    { kind: "choice", key: "status", label: "Status", options: STATUSES },
+    { kind: "choice", key: "review", label: "To check", options: REVIEW_CHOICES, anyLabel: "All records" },
+  ];
   const query = useAttendanceRecords(filters.list);
 
-  const checkOut = useCheckOut();
   const [checkInOpen, setCheckInOpen] = useState(false);
+  const [leaving, setLeaving] = useState<AttendanceRecord | null>(null);
+  const [answering, setAnswering] = useState<AttendanceRecord | null>(null);
   const [correcting, setCorrecting] = useState<CorrectionSeed | null>(null);
 
   const columns: Column<AttendanceRecord>[] = [
@@ -79,16 +92,35 @@ export default function AttendanceRecordsPage() {
     { header: "Check In", cell: (r) => formatTime(r.check_in) },
     { header: "Check Out", cell: (r) => formatTime(r.check_out) },
     { header: "Hours", cell: (r) => r.hours_worked ?? "—" },
-    { header: "Status", cell: (r) => <StatusBadge status={r.status} labels={STATUS_LABELS} /> },
+    {
+      header: "Status",
+      cell: (r) => (
+        <>
+          <StatusBadge status={r.status} labels={STATUS_LABELS} />
+          {openPoints(r).map((n) => (
+            <span key={n.key} className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400" title={n.detail}>
+              {n.label}
+            </span>
+          ))}
+        </>
+      ),
+    },
     {
       header: "",
       headerClassName: "text-right",
       className: "text-right",
       cell: (r) => (
         <div className="flex justify-end gap-1">
+          {r.review?.includes("flagged") && (
+            <PermissionGate permission={MANAGE}>
+              <Button variant="outline" size="sm" onClick={() => setAnswering(r)}>
+                <ShieldQuestion className="mr-1.5 size-4" /> Check
+              </Button>
+            </PermissionGate>
+          )}
           {r.check_in && !r.check_out && (
             <PermissionGate permission={MANAGE}>
-              <Button variant="ghost" size="sm" disabled={checkOut.isPending} onClick={() => checkOut.mutate(r.id)}>
+              <Button variant="ghost" size="sm" onClick={() => setLeaving(r)}>
                 <LogOut className="mr-1.5 size-4" /> Check Out
               </Button>
             </PermissionGate>
@@ -139,6 +171,8 @@ export default function AttendanceRecordsPage() {
       />
 
       {checkInOpen && <CheckInDialog onClose={() => setCheckInOpen(false)} />}
+      {leaving && <CheckOutDialog record={leaving} onClose={() => setLeaving(null)} />}
+      {answering && <AnswerFlagDialog record={answering} reasons={openPoints(answering).filter((n) => n.key === "flagged")} onClose={() => setAnswering(null)} />}
       {correcting && <RegularisationDialog seed={correcting} onClose={() => setCorrecting(null)} />}
     </div>
   );

@@ -18,6 +18,8 @@ export interface AttendanceRecord {
     check_out?: string;
     status?: string;
     hours_worked?: string | number;
+    /** Why somebody should look at the day before it is paid: flagged, no_clock_out. */
+    review?: string[];
     outlet?: number | string;
     [key: string]: unknown;
 }
@@ -235,7 +237,10 @@ export const attendanceApi = {
     // actions (no generic create/update/delete server-side).
     records: crud<AttendanceRecord>('records'),
     checkIn: (data: Record<string, unknown>) => apiClient.post<AttendanceRecord>(`${ATT}/records/check-in`, data),
-    checkOut: (id: number | string, data?: Record<string, unknown>) => apiClient.post<AttendanceRecord>(`${ATT}/records/${id}/check-out`, data ?? {}),
+    /** `check_out` is "HH:MM" company time on the day of the record; without it the server takes the current time. */
+    checkOut: (id: number | string, data: { check_out?: string } = {}) => apiClient.post<AttendanceRecord>(`${ATT}/records/${id}/check-out`, data),
+    /** Settles a flagged day. Not at work takes the clock-in back, so the day counts as absent. */
+    answerFlag: (id: number | string, data: { at_work: boolean; note?: string }) => apiClient.post<AttendanceRecord>(`${ATT}/records/${id}/answer-flag`, data),
     // Shifts: erp-api create body uses grace_minutes (not grace_period) and has
     // no DELETE-by-other-name — segment is /shifts. (No PUT on a shift; schedule
     // edits go through /shifts/{id}/schedules, a gap for the simple form.)

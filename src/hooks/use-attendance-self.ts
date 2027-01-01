@@ -22,8 +22,8 @@ export function useClock(direction: "in" | "out") {
       qc.invalidateQueries({ queryKey: KEY });
       qc.invalidateQueries({ queryKey: ["attendance-records"] });
       const verb = direction === "in" ? "Clocked in" : "Clocked out";
-      if (res.flagged) toast.warning(`${verb}. Your manager will review it because you were outside your work site.`);
-      else toast.success(res.fence?.site_name ? `${verb} at ${res.fence.site_name}` : verb);
+      if (res.flagged) toast.warning(`${verb}. Your manager will check this day.`);
+      else toast.success(res.fence?.inside && res.fence.site_name ? `${verb} at ${res.fence.site_name}` : verb);
     },
     onError: (e) => toast.error(extractApiError(e, direction === "in" ? "Could not clock in" : "Could not clock out")),
   });
