@@ -106,6 +106,11 @@ export function useCostCenterOptions(): OptionsResult {
   return useLookup("/hrm/payroll/lookups/cost-centers", "cost-centers");
 }
 
+/** The accounts in finance that staff loans can be booked on; the value is the account code. */
+export function useLoanAccountOptions(): OptionsResult {
+  return useLookup("/hrm/payroll/lookups/loan-accounts", "loan-accounts");
+}
+
 /**
  * The outlets (branches) of the organisation on screen as `{value,label}` options. `defaultId` is
  * the one to preselect: the outlet chosen in the filter, else the person's own, else the head

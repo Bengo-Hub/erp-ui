@@ -4,8 +4,10 @@ import { useState } from 'react';
 
 import { InterestFields } from '@/components/payroll/interest-fields';
 import { Button } from '@/components/ui/base';
+import { Combobox } from '@/components/ui/combobox';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Switch } from '@/components/ui/form';
+import { useLoanAccountOptions } from '@/hooks/use-option-hooks';
 import { useSaveLoanType } from '@/hooks/use-payroll-settings';
 import { type LoanType } from '@/lib/api/payroll-settings';
 import { loanTypeBody, loanTypeFormOf, loanTypeProblem, type LoanTypeForm } from '@/lib/loan-type';
@@ -17,6 +19,8 @@ export function LoanTypeDialog({ type, onClose }: { type?: LoanType; onClose: ()
     const [form, setForm] = useState<LoanTypeForm>(() => loanTypeFormOf(type));
     const change = (patch: Partial<LoanTypeForm>) => setForm((f) => ({ ...f, ...patch }));
     const save = useSaveLoanType();
+    const accounts = useLoanAccountOptions();
+    const unknownAccount = !!form.account_code && accounts.options.length > 0 && !accounts.options.some((o) => o.value === form.account_code);
     const problem = loanTypeProblem(form);
 
     return (
@@ -53,8 +57,22 @@ export function LoanTypeDialog({ type, onClose }: { type?: LoanType; onClose: ()
                     <Input id="loan-type-installments" type="number" min="0" step="1" value={form.installments} onChange={(e) => change({ installments: e.target.value })} />
                 </Field>
                 <InterestFields id="loan-type" value={form} onChange={change} />
-                <Field label="Account code" htmlFor="loan-type-account" help="The account in finance that these loans are booked on. Leave empty for the usual one.">
-                    <Input id="loan-type-account" value={form.account_code} onChange={(e) => change({ account_code: e.target.value })} />
+                <Field
+                    label="Account in finance"
+                    htmlFor="loan-type-account"
+                    help={unknownAccount ? 'Finance has no account with this code, so these loans go to the usual one. Pick another or clear it.' : 'Leave empty for the usual one, what staff owe the company. Pick a payable account when the money belongs to somebody else, such as a welfare fund.'}
+                >
+                    <Combobox
+                        id="loan-type-account"
+                        value={form.account_code}
+                        valueLabel={form.account_code}
+                        onChange={(account_code) => change({ account_code })}
+                        options={accounts.options}
+                        loading={accounts.isLoading}
+                        placeholder="Usual account"
+                        emptyText="No accounts from finance"
+                        clearable
+                    />
                 </Field>
                 <div className="space-y-4 sm:col-span-2">
                     <div className="flex items-start gap-3">
