@@ -42,7 +42,7 @@ export function AttendanceSettingsCard({ scope, canEdit }: { scope: SettingScope
                         <Section title="Clock-in station" description="A shared tablet at work where staff tap their name.">
                             <Toggle editor={editor} field="station_pin" label="Ask for a PIN" help="Each person chooses 4 digits at their first clock-in." />
                             <Toggle editor={editor} field="station_photo" label="Take a photo" help="A clock-in without a photo still counts and is flagged for HR. Tell your staff that photos are taken and why." />
-                            <Toggle editor={editor} field="till_clock" label="Starting a shift on the till also clocks in" help="Only when the person has not clocked in yet. Ending the shift on the till clocks them out." />
+                            <Toggle editor={editor} field="till_clock" label="Starting a shift on the till also clocks in" help="Only when the person has not clocked in yet, and only on a till marked as staying at the outlet (POS, Settings, Devices) or inside a work site. Ending the shift clocks them out by the same rule. Without a location check (below) every till shift counts." />
                         </Section>
                         <Section title="Shifts" description="Which shift a clock-in counts for.">
                             <Toggle
