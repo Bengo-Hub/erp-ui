@@ -54,10 +54,10 @@ export const DELAY_UNITS: { value: DelayUnit; label: string; minutes: number }[]
 
 const unitOf = (unit: DelayUnit) => DELAY_UNITS.find((u) => u.value === unit)!.minutes;
 
-/** A wait in the largest unit that needs no part of one: 120 minutes are 2 hours, 90 stay 90 minutes. */
-export function splitDelay(minutes: number): { amount: number; unit: DelayUnit } {
-    const unit = minutes > 0 ? DELAY_UNITS.findLast((u) => minutes % u.minutes === 0)! : DELAY_UNITS[0];
-    return { amount: minutes / unit.minutes, unit: unit.value };
+/** A wait in the unit somebody chose, or in the largest one that needs no part of it: 120 minutes are 2 hours, 90 stay 90 minutes. */
+export function splitDelay(minutes: number, chosen?: DelayUnit | null): { amount: number; unit: DelayUnit } {
+    const unit = chosen ?? (minutes > 0 ? DELAY_UNITS.findLast((u) => minutes % u.minutes === 0)! : DELAY_UNITS[0]).value;
+    return { amount: Number((minutes / unitOf(unit)).toFixed(2)), unit };
 }
 
 export const joinDelay = (amount: number, unit: DelayUnit) => Math.round((amount || 0) * unitOf(unit));

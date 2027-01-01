@@ -16,6 +16,7 @@ const PAYROLL_SETTINGS_TABS: { key: string; label: string }[] = [
   { key: "per-diem", label: "Per diem" },
   { key: "piece-rates", label: "Piece rates" },
   { key: "final-pay", label: "Attendance & final pay" },
+  { key: "pay-emails", label: "Emails about pay" },
 ];
 
 /** Tabbed navigation across payroll-settings pages. */

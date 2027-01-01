@@ -1,9 +1,8 @@
 'use client';
 
-import { type ReactNode } from 'react';
-
 import { InheritedSettingCard, type SettingEditor } from '@/components/settings/inherited-setting-card';
-import { Field, Input, Select, Switch } from '@/components/ui/form';
+import { SettingSection as Section, SettingToggle as Toggle } from '@/components/settings/setting-fields';
+import { Field, Input, Select } from '@/components/ui/form';
 import { type AttendanceSettings } from '@/lib/api/attendance-requests';
 import { type GeoMode } from '@/lib/api/attendance-self';
 import { INHERITED_PATHS, type SettingScope } from '@/lib/api/inherited';
@@ -13,33 +12,6 @@ type Key = keyof AttendanceSettings & string;
 type Editor = SettingEditor<AttendanceSettings>;
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-    return (
-        <section className="space-y-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-            <div>
-                <h4 className="text-sm font-bold text-foreground">{title}</h4>
-                <p className="text-xs text-muted-foreground">{description}</p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-        </section>
-    );
-}
-
-function Toggle({ editor, field, label, help }: { editor: Editor; field: Key; label: string; help?: string }) {
-    return (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5 sm:col-span-2">
-            <div>
-                <label htmlFor={field} className="text-sm font-medium text-foreground">
-                    {label}
-                    {editor.source(field)}
-                </label>
-                {help && <p className="text-xs text-muted-foreground">{help}</p>}
-            </div>
-            <Switch id={field} checked={!!editor.draft[field]} disabled={!editor.canEdit} onChange={(v) => editor.set({ [field]: v })} />
-        </div>
-    );
-}
 
 function Num({ editor, field, label, help, step = '1' }: { editor: Editor; field: Key; label: string; help?: string; step?: string }) {
     return (

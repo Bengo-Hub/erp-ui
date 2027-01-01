@@ -3,6 +3,7 @@
 import { BankFileTemplatesEditor } from '@/components/payroll/bank-file-templates';
 import { AttendanceSettingsCard } from '@/components/settings/attendance-settings';
 import { ExitChecklistCard, FinalPayRatesCard, GrievanceSettingsCard, OnboardingChecklistCard } from '@/components/settings/hr-defaults';
+import { PayEmailsCard } from '@/components/settings/pay-emails-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/states';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
@@ -25,6 +26,7 @@ export default function PlatformHrPage() {
             <ExitChecklistCard scope="platform" canEdit />
             <GrievanceSettingsCard scope="platform" canEdit />
             <FinalPayRatesCard scope="platform" canEdit />
+            <PayEmailsCard scope="platform" canEdit />
             <section className="space-y-4 pt-4">
                 <h2 className="text-lg font-semibold">Bank payment file templates</h2>
                 <BankFileTemplatesEditor scope="platform" />

@@ -271,7 +271,8 @@ export const APP_MENU: MenuSection[] = [
                     { label: 'Tax & Statutory', to: '/settings/payroll/statutory', permissions: ['hrm.payroll.manage'] },
                     { label: 'Per Diem', to: '/settings/payroll/per-diem', permissions: ['hrm.payroll.manage'] },
                     { label: 'Piece Rates', to: '/settings/payroll/piece-rates', permissions: ['hrm.payroll.manage'] },
-                    { label: 'Final Pay', to: '/settings/payroll/final-pay', permissions: ['hrm.payroll.manage'] }
+                    { label: 'Final Pay', to: '/settings/payroll/final-pay', permissions: ['hrm.payroll.manage'] },
+                    { label: 'Emails about Pay', to: '/settings/payroll/pay-emails', permissions: ['hrm.payroll.manage'] }
                 ]
             },
             {

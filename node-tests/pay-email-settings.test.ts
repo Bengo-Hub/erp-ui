@@ -100,6 +100,9 @@ test('a wait reads in the unit that fits', () => {
     assert.deepEqual(splitDelay(90), { amount: 90, unit: 'minutes' });
     assert.deepEqual(splitDelay(2880), { amount: 2, unit: 'days' });
     assert.deepEqual(splitDelay(0), { amount: 0, unit: 'minutes' });
+    // While somebody types the unit stays the one they chose.
+    assert.deepEqual(splitDelay(60, 'minutes'), { amount: 60, unit: 'minutes' });
+    assert.deepEqual(splitDelay(90, 'hours'), { amount: 1.5, unit: 'hours' });
     assert.equal(joinDelay(1.5, 'hours'), 90);
     assert.equal(joinDelay(NaN, 'days'), 0);
     assert.equal(delayText(0), 'at once');
