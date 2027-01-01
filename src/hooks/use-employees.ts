@@ -88,15 +88,34 @@ export function useRenumberEmployees() {
     });
 }
 
-/** Brings in the tenant's branches and everyone with a staff login as employees. */
+/** The staff logins of the company and who each one belongs to. */
+export function useStaffLogins() {
+    return useQuery({ queryKey: [KEY, 'logins'], queryFn: () => employeesApi.logins(), retry: false });
+}
+
+/** Gives a login to a person, or takes it off with a null user id. */
+export function useLinkLogin() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ employeeId, userId }: { employeeId: string; userId: string | null }) => employeesApi.linkLogin(employeeId, userId),
+        onSuccess: (_res, { userId }) => {
+            qc.invalidateQueries({ queryKey: [KEY] });
+            toast.success(userId ? 'Login linked' : 'Login taken off');
+        },
+        onError: (e) => toast.error(extractApiError(e, 'The login could not be changed'))
+    });
+}
+
+/** Adds staff logins as employees: the chosen ones, or with an empty list everybody new. */
 export function useSyncStaff() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: () => employeesApi.syncStaff(),
+        mutationFn: (userIds: string[]) => employeesApi.syncStaff(userIds),
         onSuccess: (res) => {
             qc.invalidateQueries({ queryKey: [KEY] });
+            const waiting = res.waiting ? `, ${res.waiting} with a name that is on the list already` : '';
             const failed = res.failed ? `, ${res.failed} could not be read` : '';
-            toast.success(`${res.created} added, ${res.updated} updated${failed}`);
+            toast.success(`${res.created} added${waiting}${failed}`);
         },
         onError: (e) => toast.error(extractApiError(e, 'Could not bring in the staff logins'))
     });

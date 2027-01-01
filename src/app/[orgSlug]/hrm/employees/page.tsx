@@ -13,7 +13,7 @@ import { FilteredTable } from '@/components/ui/filtered-table';
 import { PageHeader } from '@/components/ui/page-header';
 import { IconButton } from '@/components/ui/tooltip';
 import { useAppPermissions } from '@/hooks/use-app-permissions';
-import { useDeleteEmployee, useEmployees, useRenumberEmployees, useSyncStaff } from '@/hooks/use-employees';
+import { useDeleteEmployee, useEmployees, useRenumberEmployees } from '@/hooks/use-employees';
 import { useFilters } from '@/hooks/use-filters';
 import { PEOPLE, usePeopleFields } from '@/hooks/use-people-fields';
 import { employeesApi, type Employee } from '@/lib/api/employees';
@@ -47,7 +47,6 @@ export default function EmployeesPage() {
 
     const [importOpen, setImportOpen] = useState(false);
     const [confirmRenumber, setConfirmRenumber] = useState(false);
-    const syncStaff = useSyncStaff();
     const renumber = useRenumberEmployees();
     // Renumbering rewrites every staff number, so only admins see it.
     const { isAdminTier } = useAppPermissions();
@@ -131,8 +130,8 @@ export default function EmployeesPage() {
                             </Button>
                         )}
                         <PermissionGate permission="hrm.employee.manage">
-                            <Button variant="outline" size="sm" disabled={syncStaff.isPending} onClick={() => syncStaff.mutate()}>
-                                <UserRoundCheck className="mr-1.5 size-4" /> {syncStaff.isPending ? 'Bringing in staff' : 'Bring in staff logins'}
+                            <Button variant="outline" size="sm" onClick={() => router.push(`/${orgSlug}/hrm/employees/logins`)}>
+                                <UserRoundCheck className="mr-1.5 size-4" /> Staff logins
                             </Button>
                         </PermissionGate>
                         <PermissionGate permission="add_employee">

@@ -205,7 +205,30 @@ export interface StaffSyncResult {
     updated: number;
     /** System accounts and members who are not staff. */
     skipped: number;
+    /** Somebody on the staff list has the same name, so HR decides. */
+    waiting?: number;
     failed: number;
+}
+
+/** The staff record a login has, or may belong to. */
+export interface LoginRecord {
+    id: string;
+    name: string;
+    employee_number?: string;
+    has_login: boolean;
+}
+
+/** A staff login of the company. */
+export interface StaffLogin {
+    user_id: string;
+    name: string;
+    email: string;
+    roles: string[] | null;
+    employee?: LoginRecord;
+    /** HR took the record of this login off the staff list. */
+    removed: boolean;
+    /** The one person on the staff list with the same email address or name. */
+    suggested?: LoginRecord;
 }
 
 export interface EmployeeImportResult {
@@ -233,8 +256,12 @@ export const employeesApi = {
     // Gives every employee a new staff number, from the first one on.
     renumber: () => apiClient.post<{ status: string; renumbered: number }>(`${EMP}/employees/renumber`, {}),
 
-    // Brings in branches and staff logins of the tenant from auth. Safe to repeat.
-    syncStaff: () => apiClient.post<StaffSyncResult>(`${EMP}/employees/sync-staff`, {}),
+    /** Every staff login with its record. */
+    logins: () => apiClient.get<{ data: StaffLogin[]; total: number }>(`${EMP}/employees/logins`),
+    /** Gives a staff login to a person, or takes it off with null. */
+    linkLogin: (employeeId: string, userId: string | null) => apiClient.put<{ id: string; user_id: string | null }>(`${EMP}/employees/${employeeId}/login`, { user_id: userId }),
+    /** Adds the logins without a record as employees and brings in the branches. With ids only those, each as a new person. */
+    syncStaff: (userIds: string[]) => apiClient.post<StaffSyncResult>(`${EMP}/employees/sync-staff`, { user_ids: userIds }),
 
     // Bulk CSV import → POST /hrm/employees/import (erp-api parses CSV, creates each
     // row independently, returns a per-row summary).
