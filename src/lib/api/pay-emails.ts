@@ -5,7 +5,8 @@ import { type ListParams, type Paginated } from '@/lib/api/drf';
 
 const BASE = '/hrm/payroll/pay-emails';
 
-export type PayEmailKind = 'payslip' | 'final_payslip' | 'consultant_voucher' | 'casual_payment' | 'exit_documents';
+/** payslip, final_payslip, consultant_voucher and so on: see lib/pay-email-kinds. The API can add kinds before this page names them. */
+export type PayEmailKind = string;
 
 export type PayEmailStatus = 'scheduled' | 'sending' | 'sent' | 'failed' | 'bounced' | 'skipped' | 'cancelled' | 'handed_over';
 

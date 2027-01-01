@@ -1,19 +1,12 @@
 /** The emails about pay: what the page shows, whom it can send to, and when it looks again. */
 
-import type { PayEmailEntry, PayEmailHistory, PayEmailKind, PayEmailOrder, PayEmailRecipient, PayEmailRef, PayEmailResult, PayEmailStatus } from './api/pay-emails';
+import type { PayEmailEntry, PayEmailHistory, PayEmailOrder, PayEmailRecipient, PayEmailRef, PayEmailResult, PayEmailStatus } from './api/pay-emails';
 import type { FilterValues } from './filters.ts';
 import { formatDateTime } from './format.ts';
+import { type EmailWording, readable } from './pay-email-kinds.ts';
 import { clockAt } from './zone.ts';
 
 type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'outline' | 'secondary';
-
-export const PAY_EMAIL_KINDS: { value: PayEmailKind; label: string; one: string; many: string }[] = [
-    { value: 'payslip', label: 'Payslip', one: 'payslip', many: 'payslips' },
-    { value: 'final_payslip', label: 'Final payslip', one: 'final payslip', many: 'final payslips' },
-    { value: 'consultant_voucher', label: 'Consultant voucher', one: 'consultant voucher', many: 'consultant vouchers' },
-    { value: 'casual_payment', label: 'Casual payment', one: 'payment advice', many: 'payment advices' },
-    { value: 'exit_documents', label: 'Exit documents', one: 'set of exit documents', many: 'sets of exit documents' }
-];
 
 export const PAY_EMAIL_STATUSES: { value: PayEmailStatus; label: string; variant: BadgeVariant }[] = [
     { value: 'scheduled', label: 'Scheduled', variant: 'warning' },
@@ -31,8 +24,7 @@ export const PAY_EMAIL_TRIGGERS = [
     { value: 'automatic', label: 'Automatic' }
 ];
 
-export const kindLabel = (kind: PayEmailKind) => PAY_EMAIL_KINDS.find((k) => k.value === kind)?.label ?? kind;
-export const statusOf = (status: PayEmailStatus) => PAY_EMAIL_STATUSES.find((s) => s.value === status) ?? { value: status, label: status, variant: 'secondary' as const };
+export const statusOf = (status: PayEmailStatus) => PAY_EMAIL_STATUSES.find((s) => s.value === status) ?? { value: status, label: readable(status), variant: 'secondary' as const };
 export const triggerLabel = (e: Pick<PayEmailEntry, 'trigger' | 'sent_by'>) => (e.trigger === 'automatic' ? 'Automatic' : e.sent_by || 'By hand');
 
 /** Names a paper in a list and in a selection. */
@@ -40,14 +32,6 @@ export const refKey = ({ kind, id }: PayEmailRef) => `${kind}:${id}`;
 
 /** What they get, in words: the work of a casual payment, the number of a voucher. */
 export const paperNote = (r: Pick<PayEmailRecipient, 'work' | 'reference'>) => [r.reference, r.work].filter(Boolean).join(', ');
-
-/** "9 payslips, 1 consultant voucher" */
-export function papersText(papers: PayEmailRef[]): string {
-    return PAY_EMAIL_KINDS.map((k) => ({ ...k, n: papers.filter((p) => p.kind === k.value).length }))
-        .filter((k) => k.n)
-        .map((k) => `${k.n} ${k.n === 1 ? k.one : k.many}`)
-        .join(', ');
-}
 
 /** Somebody to send a paper to. Without `email` or `last_email` the page does not know them, and the API answers for it. */
 export type Addressee = PayEmailRef & { name: string; email?: string; last_email?: Pick<PayEmailEntry, 'status'> };
@@ -83,12 +67,6 @@ export function matchingRecipients(rows: PayEmailRecipient[], { search = '', kin
 /** The query of the history: the filters with the month of the page, which can be left out for every month. */
 export const historyQuery = <P extends object>(month: string, params: P): P & { payment_period?: string } => (month ? { ...params, payment_period: month } : params);
 
-/** The words somebody wrote for one sending. Empty takes the company's own. */
-export interface OwnText {
-    subject: string;
-    message: string;
-}
-
 /** Who of the chosen people gets an email now, and who does not. */
 export function sendingPlan<A extends Addressee>(chosen: A[], again: boolean) {
     const have = chosen.filter(alreadyHas);
@@ -100,8 +78,8 @@ export function sendingPlan<A extends Addressee>(chosen: A[], again: boolean) {
 /** Those the API left out only because they already have theirs: they can be sent it again. */
 export const leftWithTheirs = (left: PayEmailResult['left']) => left.filter((l) => /^(already sent|marked as handed over)/i.test(l.reason));
 
-/** The request for a sending. `sendAt` is empty for now. */
-export function orderOf(items: PayEmailRef[], text: OwnText, sendAt = '', again = false): PayEmailOrder {
+/** The request for a sending. An empty subject or message takes the company's own, and an empty `sendAt` means now. */
+export function orderOf(items: PayEmailRef[], text: EmailWording, sendAt = '', again = false): PayEmailOrder {
     return {
         items: items.map(({ kind, id }) => ({ kind, id })),
         ...(text.subject.trim() && { subject: text.subject.trim() }),

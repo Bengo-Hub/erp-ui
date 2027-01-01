@@ -1,17 +1,11 @@
 /** How a company sends the emails about pay and what they say (an inherited setting, see lib/api/inherited). */
 
 import type { PayEmailKind } from './api/pay-emails';
+import { type EmailWording, textsIn } from './pay-email-kinds.ts';
 
 export const PAY_EMAILS_PATH = '/hrm/payroll-settings/pay-emails';
 
-export interface EmailWording {
-    subject: string;
-    message: string;
-}
-
-export type WordingKey = 'regular' | 'casual' | 'intern' | 'final_pay' | 'consultant' | 'casual_work' | 'exit_papers';
-
-export interface PayEmailSettings extends Record<WordingKey, EmailWording> {
+export interface PayEmailSettings {
     /** Sends them without anybody pressing send, `delay_minutes` after the approval. */
     automatic: boolean;
     delay_minutes: number;
@@ -23,58 +17,28 @@ export interface PayEmailSettings extends Record<WordingKey, EmailWording> {
     /** Empty signs as the HR team of the company. */
     sign_name: string;
     sign_role: string;
+    /** The texts, by name. `textsIn` lists them, `textOf` reads one. */
+    [text: string]: unknown;
 }
 
-/** Every wording with the email it is for. `employment` picks one of the three payslip texts. */
-export const WORDINGS: { key: WordingKey; label: string; kind: PayEmailKind; employment?: string }[] = [
-    { key: 'regular', label: 'Payslip of permanent and contract staff', kind: 'payslip', employment: 'permanent' },
-    { key: 'casual', label: 'Payslip of casual employees', kind: 'payslip', employment: 'casual' },
-    { key: 'intern', label: 'Payslip of interns', kind: 'payslip', employment: 'intern' },
-    { key: 'final_pay', label: 'Final payslip', kind: 'final_payslip' },
-    { key: 'consultant', label: 'Consultant voucher', kind: 'consultant_voucher' },
-    { key: 'casual_work', label: 'Casual payment', kind: 'casual_payment' },
-    { key: 'exit_papers', label: 'Documents of somebody who left', kind: 'exit_documents' }
-];
-
-/** The wording an email starts from, the same way the API picks it. */
-export function wordingFor(kind: PayEmailKind, employment = ''): WordingKey {
-    if (kind !== 'payslip') return WORDINGS.find((w) => w.kind === kind)!.key;
-    const type = employment.trim().toLowerCase();
-    if (type === 'casual') return 'casual';
-    return ['intern', 'internship', 'attachment'].includes(type) ? 'intern' : 'regular';
-}
-
-/** Words that are filled in for each person. */
-export const PLACEHOLDERS = [
-    { code: '{{first_name}}', label: 'First name' },
-    { code: '{{month}}', label: 'Payroll month' },
-    { code: '{{company}}', label: 'Company' },
-    { code: '{{amount}}', label: 'Amount paid' },
-    { code: '{{last_day}}', label: 'Last working day' },
-    { code: '{{work}}', label: 'Casual work' }
-];
+export const textOf = (setting: PayEmailSettings, key: string) => setting[key] as EmailWording;
 
 export const MAX_SUBJECT = 200;
 export const MAX_MESSAGE = 5000;
 export const MAX_DELAY = 7 * 24 * 60;
 
-/** Placeholders in a text that nobody fills in, such as a misspelt one. */
-export const unknownPlaceholders = (text: string) => [...new Set(text.match(/\{\{[^{}]*\}\}/g) ?? [])].filter((code) => !PLACEHOLDERS.some((p) => p.code === code));
-
 /** What is wrong with a text, or nothing. An empty text is only fine where the company's own wording takes its place. */
 export function textProblem({ subject, message }: EmailWording, mayBeEmpty = false): string | null {
     if (!mayBeEmpty && (!subject.trim() || !message.trim())) return 'Every email needs a subject and a message.';
     if (subject.length > MAX_SUBJECT || /[\r\n]/.test(subject)) return `The subject is one line of at most ${MAX_SUBJECT} characters.`;
-    if (message.length > MAX_MESSAGE) return `The message can have ${MAX_MESSAGE.toLocaleString('en-GB')} characters.`;
-    const unknown = unknownPlaceholders(`${subject} ${message}`);
-    return unknown.length ? `Nothing takes the place of ${unknown.join(' and ')}. Choose one from the list.` : null;
+    return message.length > MAX_MESSAGE ? `The message can have ${MAX_MESSAGE.toLocaleString('en-GB')} characters.` : null;
 }
 
 /** What keeps the setting from being saved, or nothing. */
 export function settingsProblem(draft: PayEmailSettings): string | null {
     if (!(draft.delay_minutes >= 0 && draft.delay_minutes <= MAX_DELAY)) return 'The wait after the approval can be up to 7 days.';
-    for (const { key, label } of WORDINGS) {
-        const problem = textProblem(draft[key]);
+    for (const { key, label } of textsIn(draft)) {
+        const problem = textProblem(textOf(draft, key));
         if (problem) return `${label}: ${problem}`;
     }
     return null;

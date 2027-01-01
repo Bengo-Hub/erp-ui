@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PayEmailEntry, PayEmailRecipient, PayEmailStatus } from '../src/lib/api/pay-emails.ts';
-import { alreadyHas, handedOverText, historyQuery, isOpen, leftText, leftWithTheirs, matchingRecipients, orderOf, paperNote, papersText, refKey, refreshIn, REFRESH_MS, releasedText, resultText, sendingPlan, statusOf, triggerLabel, waitingText, whenText } from '../src/lib/pay-emails.ts';
+import { alreadyHas, handedOverText, historyQuery, isOpen, leftText, leftWithTheirs, matchingRecipients, orderOf, paperNote, refKey, refreshIn, REFRESH_MS, releasedText, resultText, sendingPlan, statusOf, triggerLabel, waitingText, whenText } from '../src/lib/pay-emails.ts';
 import { clockAt, momentOf, zoneOf } from '../src/lib/zone.ts';
 
 const NAIROBI = 'Africa/Nairobi';
@@ -72,11 +72,6 @@ test('who already has theirs is asked about first', () => {
     assert.deepEqual(leftWithTheirs([left('Already sent'), left('No email address on record'), left('Marked as handed over')]).map((l) => l.id), ['Already sent', 'Marked as handed over']);
 });
 
-test('the papers are counted per kind', () => {
-    assert.equal(papersText(rows), '4 payslips, 1 consultant voucher, 1 payment advice');
-    assert.equal(papersText([]), '');
-});
-
 test('a sending names the papers only, and leaves out what was not written', () => {
     assert.deepEqual(orderOf([rows[0]], { subject: ' ', message: '' }), { items: [{ kind: 'payslip', id: '1' }] });
     assert.deepEqual(orderOf([rows[0]], { subject: ' Hello ', message: 'Text' }, '2027-01-02T06:00:00.000Z', true), {
@@ -105,6 +100,7 @@ test('a row names the paper, the status and the sender', () => {
     assert.equal(paperNote({ reference: 'CV-7' }), 'CV-7');
     assert.equal(paperNote({}), '');
     assert.equal(statusOf('skipped').label, 'Not sent');
+    assert.equal(statusOf('held_back' as PayEmailStatus).label, 'Held back');
     assert.equal(triggerLabel(mail('sent')), 'Automatic');
     assert.equal(triggerLabel(mail('sent', { trigger: 'manual', sent_by: 'Njeri M' })), 'Njeri M');
     assert.equal(triggerLabel(mail('sent', { trigger: 'manual' })), 'By hand');
