@@ -1,6 +1,7 @@
 /** Who a casual payment goes to and what its form needs. */
 
 import type { CasualPayment } from './api/payroll';
+import { formatDate } from './format.ts';
 
 export type CasualPayee = 'employee' | 'named' | 'refund';
 
@@ -107,6 +108,10 @@ export const casualAmount = (form: Pick<CasualForm, 'quantity' | 'rate'>) => (pa
 /** A Kenyan mobile number, with or without the country code. */
 export const isKenyanMobile = (phone: string) => /^(2540?|0)?[17]\d{8}$/.test(phone.replace(/\D/g, ''));
 
+/** A missing or foreign phone number where M-Pesa needs one. After the approval this is all that can be wrong. */
+export const phoneProblem = (form: Pick<CasualForm, 'payee' | 'payment_option' | 'worker_phone'>) =>
+    form.payee === 'named' && form.payment_option === 'mobile_money' && !isKenyanMobile(form.worker_phone) ? 'Write the Kenyan mobile number the M-Pesa payment goes to.' : null;
+
 /** What still has to be filled in, or nothing when the payment can be saved. */
 export function casualProblem(form: CasualForm): string | null {
     const named = form.worker_name.trim() !== '';
@@ -117,7 +122,7 @@ export function casualProblem(form: CasualForm): string | null {
         case 'named':
             if (!named) return 'Write the name of the person paid.';
             if (!form.task_description.trim()) return 'Write what the work was.';
-            if (form.payment_option === 'mobile_money' && !isKenyanMobile(form.worker_phone)) return 'Write the Kenyan mobile number the M-Pesa payment goes to.';
+            if (phoneProblem(form)) return phoneProblem(form);
             if (form.repeats && !form.payroll_month) return 'Choose the payroll month the payment starts in.';
             if (form.repeats && form.repeat_until && form.repeat_until <= form.payroll_month) return 'The last month has to come after the payroll month.';
             break;
@@ -146,8 +151,14 @@ export function casualBody({ payee, repeats, ...form }: CasualForm): Partial<Cas
     };
 }
 
-/** An approved payment is in the books and stays as it is. */
+/** An approved payment is in the books, so who is paid, for what and how much stays as it is. */
 export const canChangeCasual = (row: Pick<CasualPayment, 'status'>) => row.status !== 'approved' && row.status !== 'paid';
+
+/** Approved, and the money has not left: the day of payment, the phone number and the way of paying can still be put right. */
+export const isUnpaidCasual = (row: Pick<CasualPayment, 'status'>) => row.status === 'approved';
+
+/** "Not paid yet" takes the place of the date on an approved payment without one. */
+export const paymentDateText = (row: Pick<CasualPayment, 'status' | 'payment_date'>) => (row.payment_date ? formatDate(row.payment_date) : isUnpaidCasual(row) ? 'Not paid yet' : '');
 
 /** The same payment without the monthly repeat. Copies already made stay. */
 export const withoutRepeat = (row: CasualPayment) => casualBody({ ...casualFormOf(row), repeats: false });

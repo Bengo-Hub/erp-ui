@@ -10,12 +10,30 @@ import { Field, Input, Select, Switch } from '@/components/ui/form';
 import { useProjectOptions } from '@/hooks/use-option-hooks';
 import { useSaveCasualPayment } from '@/hooks/use-payroll';
 import { CASUAL_PAYMENT_OPTIONS, CASUAL_WAGE_TYPES, type CasualPayment } from '@/lib/api/payroll';
-import { canPayBy, CASUAL_PAYEES, casualAmount, casualBody, type CasualForm, casualFormOf, type CasualPayee, casualProblem, isFixedAmount, newCasualForm, withPayee, withWageType } from '@/lib/casual-payment';
+import {
+    canChangeCasual,
+    canPayBy,
+    CASUAL_PAYEES,
+    casualAmount,
+    casualBody,
+    type CasualForm,
+    casualFormOf,
+    type CasualPayee,
+    casualProblem,
+    isFixedAmount,
+    newCasualForm,
+    phoneProblem,
+    withPayee,
+    withWageType
+} from '@/lib/casual-payment';
 import { formatMoney } from '@/lib/utils';
 
 const FORM = 'casual-payment-form';
 
-/** Adds a casual payment, or changes one that is not approved yet. Mount it for one payment at a time (key). */
+/**
+ * Adds a casual payment or changes one. After the approval only the payment date, the phone number and
+ * the way of paying can change. Mount it for one payment at a time (key).
+ */
 export function CasualPaymentDialog({ payment, month, onClose }: { payment?: CasualPayment; month: string; onClose: () => void }) {
     const [form, setForm] = useState<CasualForm>(() => (payment ? casualFormOf(payment) : newCasualForm(month)));
     // Names of the people chosen, for the pickers.
@@ -24,7 +42,8 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
     const save = useSaveCasualPayment();
 
     const change = (patch: Partial<CasualForm>) => setForm((f) => ({ ...f, ...patch }));
-    const problem = casualProblem(form);
+    const booked = !!payment && !canChangeCasual(payment);
+    const problem = booked ? phoneProblem(form) : casualProblem(form);
     const fixed = isFixedAmount(form);
     const { payee } = form;
 
@@ -33,6 +52,7 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
             open
             onClose={onClose}
             title={payment ? 'Edit payment' : 'Add payment'}
+            description={booked && 'This payment is approved and in the books. Only the payment date, the phone number and the way of paying can still change.'}
             maxWidth="max-w-2xl"
             footer={
                 <>
@@ -55,7 +75,7 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                 className="grid gap-4 sm:grid-cols-2"
             >
                 <Field label="Payment to" htmlFor="payee" help={CASUAL_PAYEES.find((p) => p.value === payee)?.help} className="sm:col-span-2">
-                    <Select id="payee" value={payee} onChange={(e) => setForm((f) => withPayee(f, e.target.value as CasualPayee))}>
+                    <Select id="payee" value={payee} disabled={booked} onChange={(e) => setForm((f) => withPayee(f, e.target.value as CasualPayee))}>
                         {CASUAL_PAYEES.map((p) => (
                             <option key={p.value} value={p.value}>
                                 {p.label}
@@ -69,6 +89,7 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                             id="casual-employee"
                             value={form.employee_id}
                             valueLabel={names.employee}
+                            disabled={booked}
                             onChange={(employee_id, employee) => {
                                 change({ employee_id });
                                 setNames((n) => ({ ...n, employee }));
@@ -78,13 +99,13 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                 ) : (
                     <>
                         <Field label={payee === 'refund' ? 'Name of the worker' : 'Name'} htmlFor="worker_name" required>
-                            <Input id="worker_name" value={form.worker_name} onChange={(e) => change({ worker_name: e.target.value })} />
+                            <Input id="worker_name" value={form.worker_name} disabled={booked} onChange={(e) => change({ worker_name: e.target.value })} />
                         </Field>
                         <Field label="Phone number" htmlFor="worker_phone" required={payee === 'named' && form.payment_option === 'mobile_money'}>
                             <Input id="worker_phone" type="tel" inputMode="tel" value={form.worker_phone} onChange={(e) => change({ worker_phone: e.target.value })} />
                         </Field>
                         <Field label="ID number" htmlFor="worker_id_number">
-                            <Input id="worker_id_number" value={form.worker_id_number} onChange={(e) => change({ worker_id_number: e.target.value })} />
+                            <Input id="worker_id_number" value={form.worker_id_number} disabled={booked} onChange={(e) => change({ worker_id_number: e.target.value })} />
                         </Field>
                     </>
                 )}
@@ -94,6 +115,7 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                             id="engaged-by"
                             value={form.engaged_by_employee_id}
                             valueLabel={names.engager}
+                            disabled={booked}
                             onChange={(engaged_by_employee_id, engager) => {
                                 change({ engaged_by_employee_id });
                                 setNames((n) => ({ ...n, engager }));
@@ -102,10 +124,10 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                     </Field>
                 )}
                 <Field label="What the work was" htmlFor="task_description" required={payee === 'named'} className={payee === 'named' ? undefined : 'sm:col-span-2'}>
-                    <Input id="task_description" value={form.task_description} onChange={(e) => change({ task_description: e.target.value })} />
+                    <Input id="task_description" value={form.task_description} disabled={booked} onChange={(e) => change({ task_description: e.target.value })} />
                 </Field>
                 <Field label="Payment type" htmlFor="wage_type">
-                    <Select id="wage_type" value={form.wage_type} onChange={(e) => setForm((f) => withWageType(f, e.target.value))}>
+                    <Select id="wage_type" value={form.wage_type} disabled={booked} onChange={(e) => setForm((f) => withWageType(f, e.target.value))}>
                         {CASUAL_WAGE_TYPES.map((t) => (
                             <option key={t.value} value={t.value}>
                                 {t.label}
@@ -115,15 +137,16 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                 </Field>
                 {!fixed && (
                     <Field label="Quantity (days or hours)" htmlFor="quantity">
-                        <Input id="quantity" type="number" min="0" step="0.01" value={form.quantity} onChange={(e) => change({ quantity: e.target.value })} />
+                        <Input id="quantity" type="number" min="0" step="0.01" value={form.quantity} disabled={booked} onChange={(e) => change({ quantity: e.target.value })} />
                     </Field>
                 )}
                 <Field label={fixed ? 'Amount' : 'Rate'} htmlFor="rate" required>
-                    <Input id="rate" type="number" min="0" step="0.01" value={form.rate} onChange={(e) => change({ rate: e.target.value })} />
+                    <Input id="rate" type="number" min="0" step="0.01" value={form.rate} disabled={booked} onChange={(e) => change({ rate: e.target.value })} />
                 </Field>
                 <Field label="Payment method" htmlFor="payment_option">
                     <Select id="payment_option" value={form.payment_option} onChange={(e) => change({ payment_option: e.target.value })}>
-                        {payee !== 'named' && <option value="">The way the employee is always paid</option>}
+                        {/* The API keeps the chosen way once the payment is approved, so there is no going back to none. */}
+                        {payee !== 'named' && !(booked && payment?.payment_option) && <option value="">The way the employee is always paid</option>}
                         {CASUAL_PAYMENT_OPTIONS.filter((o) => canPayBy(payee, o.value)).map((o) => (
                             <option key={o.value} value={o.value}>
                                 {o.label}
@@ -132,15 +155,15 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                     </Select>
                 </Field>
                 <Field label="Payroll month" htmlFor="payroll_month">
-                    <Input id="payroll_month" type="month" value={form.payroll_month} onChange={(e) => change({ payroll_month: e.target.value })} />
+                    <Input id="payroll_month" type="month" value={form.payroll_month} disabled={booked} onChange={(e) => change({ payroll_month: e.target.value })} />
                 </Field>
                 <Field label="Payment date" htmlFor="payment_date">
                     <Input id="payment_date" type="date" value={form.payment_date} onChange={(e) => change({ payment_date: e.target.value })} />
                 </Field>
                 <Field label="Project" htmlFor="casual-project" className="sm:col-span-2">
-                    <Combobox id="casual-project" value={form.project_id} onChange={(project_id) => change({ project_id })} options={projects.options} placeholder="No project" clearable />
+                    <Combobox id="casual-project" value={form.project_id} onChange={(project_id) => change({ project_id })} options={projects.options} placeholder="No project" disabled={booked} clearable={!booked} />
                 </Field>
-                {payee === 'named' && (
+                {payee === 'named' && !booked && (
                     <>
                         <div className="flex items-start gap-3 sm:pt-6">
                             <Switch id="casual-repeats" checked={form.repeats} onChange={(repeats) => change({ repeats })} />

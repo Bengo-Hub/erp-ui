@@ -14,9 +14,9 @@ import { useFilters } from '@/hooks/use-filters';
 import { useProjectOptions } from '@/hooks/use-option-hooks';
 import { useApproveCasualPayment, useCasualPayments, useDeleteCasualPayment, useSaveCasualPayment } from '@/hooks/use-payroll';
 import { CASUAL_WAGE_TYPES, casualPaymentsApi, type CasualPayment } from '@/lib/api/payroll';
-import { canChangeCasual, CASUAL_STATUSES, isRepeating, withoutRepeat } from '@/lib/casual-payment';
+import { canChangeCasual, CASUAL_STATUSES, isRepeating, isUnpaidCasual, paymentDateText, withoutRepeat } from '@/lib/casual-payment';
 import { type FilterField } from '@/lib/filters';
-import { formatDate, formatMonth, formatNumber, todayISO } from '@/lib/format';
+import { formatMonth, formatNumber, todayISO } from '@/lib/format';
 import { payrollMonths } from '@/lib/payroll-month';
 import { type PrintColumn } from '@/lib/print-sheet';
 import { formatMoney } from '@/lib/utils';
@@ -94,7 +94,7 @@ export function CasualPayments() {
         { header: 'Project', cell: projectOf },
         { header: 'Amount', className: 'text-right font-semibold', headerClassName: 'text-right', cell: (c) => formatMoney(c.amount) },
         { header: 'Payroll month', cell: (c) => (c.payroll_month ? formatMonth(c.payroll_month) : <span className="text-destructive">Not set</span>) },
-        { header: 'Payment date', cell: (c) => (c.payment_date ? <span className="whitespace-nowrap">{formatDate(c.payment_date)}</span> : null) },
+        { header: 'Payment date', className: 'whitespace-nowrap', cell: (c) => <span className={c.payment_date ? undefined : 'text-amber-700 dark:text-amber-400'}>{paymentDateText(c)}</span> },
         { header: 'Status', cell: (c) => <Badge variant={canChangeCasual(c) ? 'warning' : 'success'}>{statusLabel(c)}</Badge> },
         ...(canManage
             ? [
@@ -109,17 +109,19 @@ export function CasualPayments() {
                                   </IconButton>
                               )}
                               {canChangeCasual(c) && (
-                                  <>
-                                      <IconButton label="Approve" onClick={() => setApproving(c)}>
-                                          <BadgeCheck className="size-4 text-green-600" />
-                                      </IconButton>
-                                      <IconButton label="Edit payment" onClick={() => setEditing(c)}>
-                                          <Pencil className="size-4" />
-                                      </IconButton>
-                                      <IconButton label="Delete payment" onClick={() => setDeleting(c)}>
-                                          <Trash2 className="size-4 text-destructive" />
-                                      </IconButton>
-                                  </>
+                                  <IconButton label="Approve" onClick={() => setApproving(c)}>
+                                      <BadgeCheck className="size-4 text-green-600" />
+                                  </IconButton>
+                              )}
+                              {(canChangeCasual(c) || isUnpaidCasual(c)) && (
+                                  <IconButton label={isUnpaidCasual(c) ? 'Payment date, phone or way of paying' : 'Edit payment'} side="left" onClick={() => setEditing(c)}>
+                                      <Pencil className="size-4" />
+                                  </IconButton>
+                              )}
+                              {canChangeCasual(c) && (
+                                  <IconButton label="Delete payment" onClick={() => setDeleting(c)}>
+                                      <Trash2 className="size-4 text-destructive" />
+                                  </IconButton>
                               )}
                           </div>
                       )
@@ -138,7 +140,7 @@ export function CasualPayments() {
         { header: 'Rate', text: (c) => c.rate, number: true },
         { header: 'Amount', text: (c) => c.amount, number: true },
         { header: 'Payroll month', text: (c) => c.payroll_month && formatMonth(c.payroll_month) },
-        { header: 'Payment date', text: (c) => c.payment_date && formatDate(c.payment_date) },
+        { header: 'Payment date', text: paymentDateText },
         { header: 'Status', text: statusLabel, width: 0.8 }
     ];
 
@@ -185,7 +187,7 @@ export function CasualPayments() {
             <ConfirmDialog
                 open={!!approving}
                 title="Approve this payment?"
-                description={approving && `${about(approving)} The cost goes to finance and the payment cannot change any more.`}
+                description={approving && `${about(approving)} The cost goes to finance. After that only the payment date, the phone number and the way of paying can change.`}
                 confirmLabel="Approve"
                 loading={approve.isPending}
                 onCancel={() => setApproving(null)}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { canChangeCasual, canPayBy, casualAmount, casualBody, casualFormOf, casualProblem, isKenyanMobile, isRepeating, newCasualForm, withoutRepeat, withPayee, withWageType } from '../src/lib/casual-payment.ts';
+import { canChangeCasual, canPayBy, casualAmount, casualBody, casualFormOf, casualProblem, isKenyanMobile, isRepeating, isUnpaidCasual, newCasualForm, paymentDateText, phoneProblem, withoutRepeat, withPayee, withWageType } from '../src/lib/casual-payment.ts';
 
 test('a person without a staff record is paid a fixed amount by M-Pesa', () => {
     const form = withPayee({ ...newCasualForm('2026-12-01'), quantity: '3', payment_option: 'bank_transfer' }, 'named');
@@ -66,6 +66,26 @@ test('only a payment to a person without a staff record repeats every month', ()
 test('only a payment that is not approved can be changed', () => {
     assert.ok(canChangeCasual({ status: 'pending' }) && canChangeCasual({}));
     assert.ok(!canChangeCasual({ status: 'approved' }) && !canChangeCasual({ status: 'paid' }));
+});
+
+test('an approved payment without a date is not paid yet', () => {
+    assert.equal(paymentDateText({ status: 'approved' }), 'Not paid yet');
+    assert.match(paymentDateText({ status: 'approved', payment_date: '2026-12-31' }), /31 Dec 2026/);
+    assert.deepEqual([paymentDateText({ status: 'pending' }), paymentDateText({ status: 'paid' })], ['', '']);
+    assert.ok(isUnpaidCasual({ status: 'approved' }) && !isUnpaidCasual({ status: 'paid' }) && !isUnpaidCasual({ status: 'pending' }));
+});
+
+test('putting an approved payment right leaves what is in the books as it was', () => {
+    const row = { id: '1', status: 'approved', settlement_mode: 'direct_payout', worker_name: 'Demo', wage_type: 'lump_sum', amount: '3500.00', payment_option: 'mobile_money', worker_phone: '070000', payroll_month: '2026-12-01' };
+    const form = casualFormOf(row);
+    // The work was never written down, which no longer matters here; the phone number does.
+    assert.match(phoneProblem(form)!, /Kenyan mobile number/);
+    assert.equal(phoneProblem({ ...form, payment_option: 'cash' }), null);
+    const sent = casualBody({ ...form, worker_phone: '0700000000', payment_date: '2027-01-02' });
+    const { worker_phone, payment_date, ...rest } = sent;
+    const { worker_phone: wrong, payment_date: none, ...before } = casualBody(form);
+    assert.deepEqual([worker_phone, payment_date, wrong, none], ['0700000000', '2027-01-02', '070000', '']);
+    assert.deepEqual(rest, before);
 });
 
 test('the ways to pay and the phone numbers that work', () => {
