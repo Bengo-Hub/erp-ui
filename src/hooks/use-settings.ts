@@ -15,11 +15,17 @@ import {
   type DocumentSequence,
   type RegionalSettings,
 } from "@/lib/api/settings";
+import { zoneOf } from "@/lib/zone";
 
 /* ---- Regional (currency / time / locale) ---- */
 export function useRegionalSettings() {
   const q = useQuery({ queryKey: ["settings", "regional"], queryFn: regionalSettingsApi.get });
   return { ...q, settings: pickSettings<RegionalSettings>(q.data) };
+}
+
+/** The time zone the company works in. */
+export function useCompanyZone(): string {
+  return zoneOf(useRegionalSettings().settings?.timezone);
 }
 
 export function useSaveRegionalSettings() {

@@ -78,8 +78,8 @@ export function formatDate(value: string | number | Date | null | undefined): st
   });
 }
 
-/** Date + time — e.g. "14 Jun 2026, 14:05" (Africa/Nairobi, 24h). */
-export function formatDateTime(value: string | number | Date | null | undefined): string {
+/** Date and time, e.g. "14 Jun 2026, 14:05" (24h, Africa/Nairobi unless another time zone is given). */
+export function formatDateTime(value: string | number | Date | null | undefined, timeZone = TIME_ZONE): string {
   const d = toDate(value);
   if (!d) return PLACEHOLDER;
   return d.toLocaleString(LOCALE, {
@@ -89,7 +89,7 @@ export function formatDateTime(value: string | number | Date | null | undefined)
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: TIME_ZONE,
+    timeZone,
   });
 }
 
