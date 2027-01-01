@@ -1,6 +1,7 @@
 'use client';
 
 import { CrudManager, type CrudFieldDef } from '@/components/crud/crud-manager';
+import { InheritedBadge } from '@/components/settings/inherited-badge';
 import { Badge } from '@/components/ui/base';
 import { type Column } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
@@ -37,7 +38,15 @@ export default function DepartmentsPage() {
     const problemOf = (d: Department) => problems.find((p) => p.record === 'department' && p.record_id === String(d.id));
 
     const columns: Column<Department>[] = [
-        { header: 'Name', cell: (d) => <span className="font-medium">{d.name}</span> },
+        {
+            header: 'Name',
+            cell: (d) => (
+                <span className="inline-flex flex-wrap items-center gap-2 font-medium">
+                    {d.name}
+                    <InheritedBadge inherited={d.inherited} />
+                </span>
+            )
+        },
         { header: 'Code', cell: (d) => d.code || '—' },
         {
             header: 'Cost center',
@@ -90,6 +99,10 @@ export default function DepartmentsPage() {
                 onRetry={refetch}
                 entityLabel="Department"
                 perms={{ add: 'add_employee', change: 'change_employee', delete: 'delete_employee' }}
+                // A shared department keeps its name and code; the cost center and description are this
+                // organisation's own.
+                canDelete={(d) => !d.inherited}
+                editTitle={(d) => (d.inherited ? `Set up ${d.name}` : 'Edit Department')}
                 toForm={(d) => ({
                     name: d?.name ?? '',
                     code: d?.code ?? '',

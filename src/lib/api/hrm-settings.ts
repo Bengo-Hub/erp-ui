@@ -20,6 +20,8 @@ export interface Department extends NamedRecord {
   head?: number | null;
   /** Treasury cost center that absorbs this department's payroll cost not allocated to a project. */
   cost_center_id?: string | null;
+  /** A department every organisation uses; its cost center and description are this organisation's own. */
+  inherited?: boolean;
 }
 
 export interface JobGroup extends NamedRecord {
