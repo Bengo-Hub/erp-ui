@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { approvalDecisionApi, overtimeRequestsApi, regularisationsApi, type OvertimeInput, type RegularisationInput } from '@/lib/api/attendance-requests';
 import { type ListParams } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
+import { sentText } from '@/lib/sending';
 
 const REG = ['attendance-regularisations'];
 const OT = ['attendance-overtime-requests'];
@@ -22,9 +23,9 @@ export function useCreateRegularisation() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (data: RegularisationInput) => regularisationsApi.create(data),
-        onSuccess: () => {
+        onSuccess: (sent) => {
             qc.invalidateQueries({ queryKey: REG });
-            toast.success('Correction requested. It goes to the approver now.');
+            toast.success(sentText('Correction', sent.status));
         },
         onError: (e) => toast.error(extractApiError(e, 'Could not request the correction'))
     });
@@ -42,9 +43,9 @@ export function useCreateOvertimeRequest() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (data: OvertimeInput) => overtimeRequestsApi.create(data),
-        onSuccess: () => {
+        onSuccess: (sent) => {
             qc.invalidateQueries({ queryKey: OT });
-            toast.success('Overtime requested. It goes to the approver now.');
+            toast.success(sentText('Overtime', sent.status));
         },
         onError: (e) => toast.error(extractApiError(e, 'Could not request overtime'))
     });

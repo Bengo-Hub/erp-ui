@@ -21,7 +21,7 @@ import { type AttendanceDevice } from '@/lib/api/attendance-devices';
 import { stationToken, stationUrl } from '@/lib/api/clock-station';
 import { timeAgo } from '@/lib/date-range';
 
-/** The page the tablet opens. Opened in a new tab, so this one can be signed out. */
+/** The page the station opens. Opened in a new tab, so this one can be signed out. */
 const openStation = () => window.open('/clock', '_blank', 'noopener');
 
 /** A linked station: open it on this device, or copy the link for another one. */
@@ -34,7 +34,7 @@ function LinkedDialog({ token, name, onClose }: { token: string; name: string; o
     const copy = async () => {
         try {
             await navigator.clipboard.writeText(stationUrl(token));
-            toast.success('Link copied. Open it on the tablet.');
+            toast.success('Link copied. Open it on the device at work.');
         } catch {
             toast.error('The browser did not allow copying. Use this device instead.');
         }
@@ -63,7 +63,7 @@ function LinkedDialog({ token, name, onClose }: { token: string; name: string; o
                     <Copy className="size-8 shrink-0 text-muted-foreground" />
                     <span>
                         <span className="block font-bold text-foreground">Copy the link for another device</span>
-                        <span className="block text-sm text-muted-foreground">Whoever has the link can open the clock-in page, so open it only on the tablet at work.</span>
+                        <span className="block text-sm text-muted-foreground">Whoever has the link can open the clock-in page, so open it only on the device that stays at work.</span>
                     </span>
                 </button>
             </div>
@@ -75,7 +75,8 @@ function NewStationDialog({ onClose, onLinked }: { onClose: () => void; onLinked
     const outlets = useOutletOptions();
     const link = useLinkStation();
     const [name, setName] = useState('');
-    const [outlet, setOutlet] = useState('');
+    const [chosen, setChosen] = useState<string | null>(null);
+    const outlet = chosen ?? outlets.defaultId;
     const label = name.trim() || outlets.options.find((o) => o.value === outlet)?.label || '';
     const submit = () => link.mutate({ name: label, outlet_id: outlet || undefined }, { onSuccess: (r) => onLinked(r.token, r.station.name) });
     return (
@@ -97,7 +98,7 @@ function NewStationDialog({ onClose, onLinked }: { onClose: () => void; onLinked
         >
             <div className="grid gap-4">
                 <Field label="Branch" htmlFor="station-outlet" help="Only staff of this branch, and staff without a branch, are listed. Leave it empty to list everyone.">
-                    <Combobox id="station-outlet" value={outlet} onChange={setOutlet} options={outlets.options} loading={outlets.isLoading} placeholder="All branches" clearable />
+                    <Combobox id="station-outlet" value={outlet} onChange={setChosen} options={outlets.options} loading={outlets.isLoading} placeholder="All branches" clearable />
                 </Field>
                 <Field label="Name" htmlFor="station-name" required={!outlet}>
                     <Input id="station-name" value={name} maxLength={80} placeholder={label || 'e.g. Kitchen entrance'} onChange={(e) => setName(e.target.value)} />
@@ -135,7 +136,7 @@ function ResetPinDialog({ onClose }: { onClose: () => void }) {
     );
 }
 
-/** Shared tablets staff clock in on with their name and a PIN, for places without a fingerprint or face terminal. */
+/** Shared tablets and computers staff clock in on with their name and a PIN, for places without a fingerprint or face terminal. */
 export default function ClockStationsPage() {
     const { data, isLoading, error, refetch } = useDevices({ mode: 'kiosk', limit: 100 });
     const outlets = useOutletOptions();
@@ -176,7 +177,7 @@ export default function ClockStationsPage() {
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader
                 title="Clock-in stations"
-                subtitle="One shared tablet at work: staff tap their name, enter a PIN and a photo is taken"
+                subtitle="One shared tablet or computer at work: staff tap their name and enter a PIN"
                 actions={
                     <PermissionGate permission="hrm.attendance.manage">
                         <Button size="sm" variant="outline" onClick={() => setResetting(true)}>
@@ -198,7 +199,7 @@ export default function ClockStationsPage() {
                     onRetry={refetch}
                     ariaLabel="Clock-in stations"
                     emptyTitle="No clock-in station yet"
-                    emptyDescription="Open this page on the tablet, create a station and choose Use this device."
+                    emptyDescription="Open this page on the device that stays at work, create a station and choose Use this device."
                 />
             </Card>
 
@@ -216,7 +217,7 @@ export default function ClockStationsPage() {
             <ConfirmDialog
                 open={!!relinking}
                 title="Make a new link?"
-                description="The device that uses this station now stops working until the new link is opened on it. Do this when the tablet was replaced or lost."
+                description="The device that uses this station now stops working until the new link is opened on it. Do this when the device was replaced or lost."
                 confirmLabel="Make a new link"
                 loading={link.isPending}
                 onCancel={() => setRelinking(null)}
@@ -236,7 +237,7 @@ export default function ClockStationsPage() {
             <ConfirmDialog
                 open={!!removing}
                 title="Remove this station?"
-                description="Its tablet stops working. Everything recorded on it stays."
+                description="The device stops working as a station. Everything recorded on it stays."
                 confirmLabel="Remove station"
                 destructive
                 loading={del.isPending}

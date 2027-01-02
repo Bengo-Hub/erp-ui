@@ -9,6 +9,7 @@ import { Field, Input } from "@/components/ui/form";
 import { useAppPermissions } from "@/hooks/use-app-permissions";
 import { useCreateRegularisation } from "@/hooks/use-attendance-requests";
 import { useEmployeeOptions } from "@/hooks/use-employee-options";
+import { useSendingWords } from "@/hooks/use-sending-words";
 import { isoDay } from "@/lib/date-range";
 import { formatTime } from "@/lib/format";
 
@@ -40,6 +41,7 @@ export function RegularisationDialog({ seed, onClose }: { seed: CorrectionSeed; 
   const [checkIn, setCheckIn] = useState(clockTime(seed.check_in));
   const [checkOut, setCheckOut] = useState(clockTime(seed.check_out));
   const [reason, setReason] = useState("");
+  const words = useSendingWords("approvals.decide", forOthers ? employeeId : undefined);
   const valid = !!date && (!!checkIn || !!checkOut) && reason.trim().length >= 5 && (!forOthers || !!employeeId);
 
   const submit = () =>
@@ -63,11 +65,12 @@ export function RegularisationDialog({ seed, onClose }: { seed: CorrectionSeed; 
       description="The approver sees the times now on record next to the times you enter."
       footer={
         <>
+          {valid && words.note && <p className="mr-auto self-center text-xs text-muted-foreground">{words.note}</p>}
           <Button variant="outline" size="sm" onClick={onClose} disabled={create.isPending}>
             Cancel
           </Button>
           <Button size="sm" onClick={submit} disabled={!valid || create.isPending}>
-            {create.isPending ? "Sending" : "Send for approval"}
+            {create.isPending ? "Sending" : words.button}
           </Button>
         </>
       }

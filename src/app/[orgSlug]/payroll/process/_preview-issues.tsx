@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { Card, CardContent, CardHeader } from '@/components/ui/base';
 import { type PayrollIssue } from '@/lib/api/payroll';
+import { cn } from '@/lib/utils';
 
 /** The people behind some issues, each with everything there is to look at. */
 function byPerson(issues: PayrollIssue[]) {
@@ -26,8 +27,9 @@ export function PreviewIssues({ issues, orgSlug }: { issues: PayrollIssue[]; org
     const check = byPerson(issues.filter((i) => i.level !== 'left_out'));
     if (!leftOut.length && !check.length) return null;
 
+    const both = leftOut.length > 0 && check.length > 0;
     return (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className={cn('grid gap-3', both && 'lg:grid-cols-2')}>
             {leftOut.length > 0 && (
                 <IssueCard
                     icon={<UserX className="size-4 text-destructive" />}

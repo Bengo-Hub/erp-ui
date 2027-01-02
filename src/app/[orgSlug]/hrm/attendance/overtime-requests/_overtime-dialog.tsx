@@ -9,6 +9,7 @@ import { Field, Input } from "@/components/ui/form";
 import { useAppPermissions } from "@/hooks/use-app-permissions";
 import { useCreateOvertimeRequest } from "@/hooks/use-attendance-requests";
 import { useEmployeeOptions } from "@/hooks/use-employee-options";
+import { useSendingWords } from "@/hooks/use-sending-words";
 import { isoDay } from "@/lib/date-range";
 
 /** Ask for overtime ahead of the day (or just after it). HR can ask on someone's behalf. */
@@ -21,6 +22,7 @@ export function OvertimeDialog({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState(isoDay());
   const [hours, setHours] = useState("");
   const [reason, setReason] = useState("");
+  const words = useSendingWords("approvals.decide", forOthers ? employeeId : undefined);
   const h = Number(hours);
   const valid = !!date && h > 0 && h <= 24 && reason.trim().length >= 5 && (!forOthers || !!employeeId);
 
@@ -31,6 +33,7 @@ export function OvertimeDialog({ onClose }: { onClose: () => void }) {
       title="Request overtime"
       footer={
         <>
+          {valid && words.note && <p className="mr-auto self-center text-xs text-muted-foreground">{words.note}</p>}
           <Button variant="outline" size="sm" onClick={onClose} disabled={create.isPending}>
             Cancel
           </Button>
@@ -44,7 +47,7 @@ export function OvertimeDialog({ onClose }: { onClose: () => void }) {
               )
             }
           >
-            {create.isPending ? "Sending" : "Send for approval"}
+            {create.isPending ? "Sending" : words.button}
           </Button>
         </>
       }

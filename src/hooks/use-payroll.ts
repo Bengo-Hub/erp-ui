@@ -456,6 +456,28 @@ export const useSaveCasualPayment = casualPayments.useSave;
 export const useDeleteCasualPayment = casualPayments.useRemove;
 export const useApproveCasualPayment = makeActionHook('casual-payments', casualPaymentsApi.approve, 'Payment approved. Make the bank file next.', 'Could not approve the payment');
 
+/** Records a payment and approves it. When the approval fails the payment stays and waits for one. */
+export function useCreateApprovedCasualPayment() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: async (data: Partial<CasualPayment>) => {
+            const made = await casualPaymentsApi.create(data);
+            try {
+                await casualPaymentsApi.approve(made.id);
+                return null;
+            } catch (e) {
+                return extractApiError(e, 'try again from the list');
+            }
+        },
+        onSuccess: (problem) => {
+            qc.invalidateQueries({ queryKey: ['casual-payments'] });
+            if (problem) toast.warning(`The payment is saved but not approved: ${problem}`);
+            else toast.success('Payment saved and approved. Make the bank file next.');
+        },
+        onError: (e) => toast.error(extractApiError(e, 'Could not save the payment'))
+    });
+}
+
 // ---- Consultant WHT payment vouchers ----
 export function useWhtRates() {
     return useQuery({ queryKey: [KEY, 'wht-rates'], queryFn: () => payrollApi.whtRates() });

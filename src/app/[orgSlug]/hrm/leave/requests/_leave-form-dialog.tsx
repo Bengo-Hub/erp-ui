@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { useEmployeeOptions } from '@/hooks/use-employee-options';
 import { useLeaveCategories, useLeavePreview, useSaveLeaveRequest } from '@/hooks/use-leave';
+import { useSendingWords } from '@/hooks/use-sending-words';
 import { normalizeList } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
 import { type LeaveCategory, type LeavePreview, type LeavePreviewParams, type LeaveRequest } from '@/lib/api/leave';
@@ -167,6 +168,7 @@ export function LeaveFormDialog({ open, onClose, self = false, request = null }:
               }
             : null;
     const preview = useLeavePreview(previewParams);
+    const words = useSendingWords('hrm.leave.approve', self ? undefined : form.employee);
     const valid = complete && Number(preview.data?.days ?? 0) > 0 && !preview.data?.refused;
 
     const submit = () => {
@@ -196,15 +198,16 @@ export function LeaveFormDialog({ open, onClose, self = false, request = null }:
             open={open}
             onClose={onClose}
             title={editing ? 'Edit Leave Request' : 'Apply for Leave'}
-            description={request ? `Change this pending request${request.employee_name ? ` for ${request.employee_name}` : ''}; the days and the balance are counted again.` : 'Submit a new leave request for approval.'}
+            description={request ? `Change this pending request${request.employee_name ? ` for ${request.employee_name}` : ''}; the days and the balance are counted again.` : 'The days and the balance are counted as you choose the dates.'}
             maxWidth="max-w-2xl"
             footer={
                 <>
+                    {!editing && valid && words.note && <p className="mr-auto self-center text-xs text-muted-foreground">{words.note}</p>}
                     <Button variant="outline" size="sm" onClick={onClose} disabled={save.isPending}>
                         Cancel
                     </Button>
                     <Button size="sm" onClick={submit} disabled={!valid || save.isPending}>
-                        {save.isPending ? 'Saving…' : editing ? 'Save Changes' : 'Submit Request'}
+                        {save.isPending ? 'Saving…' : editing ? 'Save changes' : words.button}
                     </Button>
                 </>
             }

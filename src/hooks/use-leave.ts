@@ -7,6 +7,7 @@ import { leaveApi, type LeaveBalance, type LeaveBalanceRule, type LeaveCategory,
 import { type ListParams } from '@/lib/api/drf';
 import { extractApiError } from '@/lib/api/error';
 import { makeResourceHooks } from '@/hooks/use-crud-resource';
+import { sentText } from '@/lib/sending';
 
 const KEY = 'leave';
 
@@ -32,9 +33,9 @@ export function useSaveLeaveRequest() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: ({ id, data }: { id?: number | string; data: Partial<LeaveRequest> }) => (id ? leaveApi.updateRequest(id, data) : leaveApi.createRequest(data)),
-        onSuccess: (_r, v) => {
+        onSuccess: (sent, v) => {
             qc.invalidateQueries({ queryKey: [KEY] });
-            toast.success(v.id ? 'Leave request updated' : 'Leave request submitted');
+            toast.success(v.id ? 'Leave request updated' : sentText('Leave request', sent.status));
         },
         onError: (e) => toast.error(extractApiError(e, 'Failed to submit leave request'))
     });

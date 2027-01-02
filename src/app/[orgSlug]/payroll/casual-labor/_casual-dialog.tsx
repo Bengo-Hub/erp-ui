@@ -8,7 +8,8 @@ import { Combobox } from '@/components/ui/combobox';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Switch } from '@/components/ui/form';
 import { useProjectOptions } from '@/hooks/use-option-hooks';
-import { useSaveCasualPayment } from '@/hooks/use-payroll';
+import { useCreateApprovedCasualPayment, useSaveCasualPayment } from '@/hooks/use-payroll';
+import { useMe } from '@/hooks/useMe';
 import { CASUAL_PAYMENT_OPTIONS, CASUAL_WAGE_TYPES, type CasualPayment } from '@/lib/api/payroll';
 import {
     canChangeCasual,
@@ -40,6 +41,12 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
     const [names, setNames] = useState({ employee: payment?.employee_id ? (payment.employee_name ?? '') : '', engager: payment?.engaged_by_name ?? '' });
     const projects = useProjectOptions();
     const save = useSaveCasualPayment();
+    const createApproved = useCreateApprovedCasualPayment();
+    const { data: me } = useMe();
+    const saving = save.isPending || createApproved.isPending;
+    // Whoever records a payment may approve it too, except one that goes to themselves.
+    const aboutMe = !!me?.employeeId && [form.employee_id, form.engaged_by_employee_id].includes(me.employeeId);
+    const approves = !payment && !aboutMe;
 
     const change = (patch: Partial<CasualForm>) => setForm((f) => ({ ...f, ...patch }));
     const booked = !!payment && !canChangeCasual(payment);
@@ -57,11 +64,19 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
             footer={
                 <>
                     {problem && <p className="mr-auto self-center text-sm text-muted-foreground">{problem}</p>}
-                    <Button variant="outline" size="sm" onClick={onClose} disabled={save.isPending}>
+                    {!problem && !payment && (
+                        <p className="mr-auto self-center text-xs text-muted-foreground">{aboutMe ? 'This payment goes to you, so somebody else has to approve it.' : 'An approved payment is in the books and can go into a bank file.'}</p>
+                    )}
+                    <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>
                         Cancel
                     </Button>
-                    <Button size="sm" type="submit" form={FORM} disabled={save.isPending || !!problem}>
-                        {save.isPending ? 'Saving…' : `Save (${formatMoney(casualAmount(form))})`}
+                    {approves && (
+                        <Button variant="outline" size="sm" onClick={() => save.mutate({ data: casualBody(form) }, { onSuccess: onClose })} disabled={saving || !!problem}>
+                            Save only
+                        </Button>
+                    )}
+                    <Button size="sm" type="submit" form={FORM} disabled={saving || !!problem}>
+                        {saving ? 'Saving…' : `${approves ? 'Create and approve' : 'Save'} (${formatMoney(casualAmount(form))})`}
                     </Button>
                 </>
             }
@@ -70,7 +85,9 @@ export function CasualPaymentDialog({ payment, month, onClose }: { payment?: Cas
                 id={FORM}
                 onSubmit={(e) => {
                     e.preventDefault();
-                    if (!problem) save.mutate({ id: payment?.id, data: casualBody(form) }, { onSuccess: onClose });
+                    if (problem) return;
+                    if (approves) createApproved.mutate(casualBody(form), { onSuccess: onClose });
+                    else save.mutate({ id: payment?.id, data: casualBody(form) }, { onSuccess: onClose });
                 }}
                 className="grid gap-4 sm:grid-cols-2"
             >
