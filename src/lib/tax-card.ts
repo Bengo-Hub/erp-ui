@@ -8,19 +8,20 @@ export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', '
 export const ITAX_URL = 'https://itax.kra.go.ke';
 
 type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'outline' | 'secondary';
-export type CardState = 'ready' | 'missing' | 'waiting' | 'open';
+export type CardState = 'ready' | 'missing' | 'waiting' | 'employer' | 'open';
 
 /** What the list can be narrowed to, with the word on the badge. */
 export const CARD_STATES: { value: CardState; label: string; variant: BadgeVariant }[] = [
     { value: 'ready', label: 'Complete', variant: 'success' },
     { value: 'missing', label: 'Months missing', variant: 'error' },
     { value: 'waiting', label: 'Waits for approval', variant: 'warning' },
+    { value: 'employer', label: 'Company PIN missing', variant: 'error' },
     { value: 'open', label: 'Year not over', variant: 'outline' }
 ];
 
 /** The same order as the API: a missing month comes before one that waits. */
-export function stateOf({ ready, missing_months, waiting_months }: Pick<TaxCard, 'ready' | 'missing_months' | 'waiting_months'>) {
-    const value: CardState = ready ? 'ready' : missing_months.length ? 'missing' : waiting_months.length ? 'waiting' : 'open';
+export function stateOf({ ready, missing_months, waiting_months, no_employer_pin }: Pick<TaxCard, 'ready' | 'missing_months' | 'waiting_months' | 'no_employer_pin'>) {
+    const value: CardState = ready ? 'ready' : missing_months.length ? 'missing' : waiting_months.length ? 'waiting' : no_employer_pin ? 'employer' : 'open';
     return CARD_STATES.find((s) => s.value === value)!;
 }
 
@@ -96,6 +97,9 @@ export function entryRow(key: string, label: string, month: TaxCardMonth, note?:
     }
     return { key, label, note, locked: canFillIn(month.source) ? undefined : SOURCE_TEXT[month.source], notPaid: month.source === 'not_paid', values };
 }
+
+/** What the filled lines of a column add up to. */
+export const columnTotal = (rows: EntryRow[], key: EntryAmount) => rows.reduce((sum, r) => sum + (r.locked || r.notPaid ? 0 : (amountOf(r.values[key] ?? '') ?? 0)), 0);
 
 /** What is wrong with a line, or nothing. */
 export function rowProblem(row: EntryRow): string | null {

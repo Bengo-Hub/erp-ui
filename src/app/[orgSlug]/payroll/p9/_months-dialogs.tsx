@@ -78,12 +78,18 @@ function GridDialog({
         >
             <div className="space-y-3">
                 {top}
-                <TaxCardEntryGrid rows={rows} head={head} onChange={setRows} />
-                {canCopy && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => setRows(copyDown(rows))}>
-                        Copy the first filled month to the empty ones
-                    </Button>
-                )}
+                <TaxCardEntryGrid
+                    rows={rows}
+                    head={head}
+                    onChange={setRows}
+                    actions={
+                        canCopy && (
+                            <Button type="button" size="sm" variant="outline" title="Copies the first filled month to every empty one" onClick={() => setRows(copyDown(rows))}>
+                                Copy the first month down
+                            </Button>
+                        )
+                    }
+                />
             </div>
         </Dialog>
     );

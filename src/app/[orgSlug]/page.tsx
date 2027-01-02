@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
+import { CompanyPinNotice } from "@/components/company/tax-pin-notice";
 import { AttendanceOverview } from "@/components/dashboard/attendance-overview";
 import { MonthFigures } from "@/components/dashboard/month-figures";
 import { WorkforceCharts } from "@/components/dashboard/workforce-charts";
@@ -78,6 +79,8 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       <PageHeader title={`Welcome back, ${name}`} subtitle={`${getServiceTitle("HR")} dashboard`} />
+
+      <CompanyPinNotice />
 
       {roles.analytics ? (
         <>

@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { CompanyPinNotice } from '@/components/company/tax-pin-notice';
 import { LastEmail } from '@/components/pay-emails/last-email';
 import { SendPayEmailsDialog } from '@/components/pay-emails/send-dialog';
 import { TaxCardTable } from '@/components/tax-cards/card-table';
@@ -224,8 +225,10 @@ export default function TaxCardsPage() {
                 }
             />
 
+            <CompanyPinNotice />
+
             <div role="group" aria-label={`Cards of ${year}`} className="flex flex-wrap gap-2">
-                {CARD_STATES.map(({ value, label }) => (
+                {CARD_STATES.filter(({ value }) => value !== 'employer' || !!list?.counts.employer || state === value).map(({ value, label }) => (
                     <CountTile key={value} label={label} count={list?.counts[value]} on={state === value} onClick={() => filter(value)} />
                 ))}
             </div>

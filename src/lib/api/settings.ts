@@ -112,7 +112,9 @@ export const tenantProfileApi = {
             timezone: s('timezone'),
             logo_url: s('logo_url')
         };
-    }
+    },
+    /** The other details stay as they are. */
+    savePin: (pin: string) => authAdminClient.put(`/admin/tenants/${authAdminClient.activeTenantId}`, { tax_pin: pin })
 };
 
 // NOTE: erp-api has no /core/regional-settings or /core/branding-settings

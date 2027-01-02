@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { PermissionGate } from '@/components/auth/permission-gate';
+import { CompanyPinNotice } from '@/components/company/tax-pin-notice';
 import { OutletFilter } from '@/components/outlet/outlet-filter';
 import { RunCoverageNotice } from '@/components/payroll/run-coverage';
 import { SubscriptionGate } from '@/components/subscription/subscription-gate';
@@ -162,6 +163,7 @@ export default function ProcessPayrollPage() {
     return (
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader title="Process Payroll" subtitle="One run for staff, casuals and consultants: preview, run, get it approved, then pay" actions={<OutletFilter tenantSlug={orgSlug} />} />
+            <CompanyPinNotice />
 
             <Card>
                 <CardContent>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { TaxCardMonth } from '../src/lib/api/tax-cards.ts';
-import { amountOf, changedRows, copyDown, daysOf, ENTRY_COLUMNS, entryOf, entryRow, pasteCells, rowProblem, stateOf, taxCardSettingsProblem, type EntryRow } from '../src/lib/tax-card.ts';
+import { amountOf, changedRows, columnTotal, copyDown, daysOf, ENTRY_COLUMNS, entryOf, entryRow, pasteCells, rowProblem, stateOf, taxCardSettingsProblem, type EntryRow } from '../src/lib/tax-card.ts';
 
 const usual = ENTRY_COLUMNS.filter((c) => !c.rare);
 const row = (key: string, label: string, patch: Partial<EntryRow> = {}): EntryRow => ({ key, label, notPaid: false, values: {}, ...patch });
@@ -25,6 +25,7 @@ test('amounts as people write them', () => {
 test('a missing month comes before one that waits', () => {
     const of = (ready: boolean, missing: number[], waiting: number[]) => stateOf({ ready, missing_months: missing, waiting_months: waiting }).value;
     assert.deepEqual([of(true, [], []), of(false, [1], [2]), of(false, [], [2]), of(false, [], [])], ['ready', 'missing', 'waiting', 'open']);
+    assert.equal(stateOf({ ready: false, missing_months: [], waiting_months: [], no_employer_pin: true }).value, 'employer');
 });
 
 test('a stored month comes back into the grid, a payslip is locked', () => {
@@ -33,6 +34,11 @@ test('a stored month comes back into the grid, a payslip is locked', () => {
     assert.equal(entryRow('1', 'January', month('not_paid')).notPaid, true);
     assert.equal(entryRow('1', 'January', month('payslip', { basic: '50000' })).locked, 'from the payslip');
     assert.equal(entryRow('1', 'January', month('missing')).locked, undefined);
+});
+
+test('a column adds up the filled lines only', () => {
+    const rows = [row('1', 'January', { values: { basic: '50,000' } }), row('2', 'February', { notPaid: true, values: { basic: '9' } }), row('3', 'March', { locked: 'from the payslip', values: { basic: '7' } }), row('4', 'April', { values: { basic: '1000.5' } })];
+    assert.deepEqual([columnTotal(rows, 'basic'), columnTotal(rows, 'paye')], [51000.5, 0]);
 });
 
 test('what is saved for a line', () => {

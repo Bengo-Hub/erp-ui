@@ -52,6 +52,8 @@ export interface TaxCard {
     waiting_months: number[];
     ready: boolean;
     not_ready?: string;
+    /** The card only waits for the KRA PIN of the company. */
+    no_employer_pin?: boolean;
     /** When the person said that the return is filed. */
     filed_at: string | null;
 }
@@ -65,7 +67,7 @@ export interface TaxCardRow extends TaxCard {
 
 export interface TaxCardList extends Paginated<TaxCardRow> {
     year: number;
-    counts: Record<'ready' | 'missing' | 'waiting' | 'open' | 'filed' | 'no_email', number>;
+    counts: Record<'ready' | 'missing' | 'waiting' | 'employer' | 'open' | 'filed' | 'no_email', number>;
     /** The day the complete cards go out by themselves, and the last day to file. */
     send_from: string;
     filing_deadline: string;

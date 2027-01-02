@@ -51,6 +51,21 @@ export function useTenantProfile() {
   return useQuery({ queryKey: ["settings", "tenant-profile"], queryFn: tenantProfileApi.get, staleTime: 5 * 60_000 });
 }
 
+/** Saves the KRA PIN of the company. The P9 cards that waited for it are read again. */
+export function useSaveCompanyPin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: tenantProfileApi.savePin,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["settings", "tenant-profile"] });
+      // erp-api hears of the change a moment later.
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["pay-emails"] }), 4000);
+      toast.success("The KRA PIN of the company is saved");
+    },
+    onError: (e) => toast.error(extractApiError(e, "The PIN could not be saved")),
+  });
+}
+
 export function useSaveBusinessSettings() {
   const qc = useQueryClient();
   return useMutation({
