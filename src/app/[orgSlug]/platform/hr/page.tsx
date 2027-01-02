@@ -2,7 +2,7 @@
 
 import { AttendancePayCard } from '@/components/payroll/attendance-pay-card';
 import { BankFileTemplatesEditor } from '@/components/payroll/bank-file-templates';
-import { AttendanceSettingsCard } from '@/components/settings/attendance-settings';
+import { AttendanceSettingsBoard } from '@/components/settings/attendance-settings';
 import { ExitChecklistCard, FinalPayRatesCard, GrievanceSettingsCard, OnboardingChecklistCard } from '@/components/settings/hr-defaults';
 import { PayEmailsCard } from '@/components/settings/pay-emails-card';
 import { TaxCardsCard } from '@/components/settings/tax-cards-card';
@@ -23,7 +23,7 @@ export default function PlatformHrPage() {
     return (
         <div className="space-y-4 p-4 sm:p-6">
             <PageHeader title="Platform HR defaults" subtitle="Defaults every organisation inherits until it customises its own" />
-            <AttendanceSettingsCard scope="platform" canEdit />
+            <AttendanceSettingsBoard scope="platform" canEdit title="Attendance rules" />
             <OnboardingChecklistCard scope="platform" canEdit />
             <ExitChecklistCard scope="platform" canEdit />
             <GrievanceSettingsCard scope="platform" canEdit />

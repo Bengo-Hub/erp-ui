@@ -103,7 +103,7 @@ function NewTemplate({ templates, scope, onClose, onAdded }: { templates: BankFi
 }
 
 function Editor({ item, options, scope, onDeleted }: { item: BankFileTemplateItem; options: BankFileTemplates; scope: SettingScope; onDeleted: () => void }) {
-    const { query, draft, set, customised, dirty, save, reset } = useInheritedSetting<BankFileTemplate>(templatePath(item.key), scope);
+    const { query, draft, set, customised, changed, save, reset } = useInheritedSetting<BankFileTemplate>(templatePath(item.key), scope);
     const refresh = useRefreshBankFiles();
     const remove = useDeleteBankFileTemplate(scope);
     const [confirming, setConfirming] = useState(false);
@@ -140,7 +140,7 @@ function Editor({ item, options, scope, onDeleted }: { item: BankFileTemplateIte
                                 </Button>
                             )
                         )}
-                        <Button size="sm" onClick={() => save.mutate(undefined, { onSuccess: refresh })} disabled={!dirty || save.isPending}>
+                        <Button size="sm" onClick={() => save.mutate(undefined, { onSuccess: refresh })} disabled={!changed || save.isPending}>
                             {save.isPending ? 'Saving' : scope === 'platform' ? 'Save for every company' : 'Save for our company'}
                         </Button>
                     </div>

@@ -3,7 +3,7 @@
 import { type ReactNode } from 'react';
 
 import { type SettingEditor } from '@/components/settings/inherited-setting-card';
-import { Switch } from '@/components/ui/form';
+import { Field, Input, Switch } from '@/components/ui/form';
 
 /** A group of fields inside a settings card. */
 export function SettingSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
@@ -18,16 +18,54 @@ export function SettingSection({ title, description, children }: { title: string
     );
 }
 
-/** An on or off field of an inherited setting. */
-export function SettingToggle<T extends object>({ editor, field, label, help }: { editor: SettingEditor<T>; field: keyof T & string; label: string; help?: string }) {
+type FieldProps<T> = { editor: SettingEditor<T>; field: keyof T & string; label: string; help?: string };
+
+/** The explanation of a field, with the way back to the platform's value when it has its own. */
+export function SettingHelp<T extends object>({ editor, field, help }: Omit<FieldProps<T>, 'label'>) {
+    const own = editor.canEdit && editor.isOwn(field);
+    if (!help && !own) return null;
     return (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5 sm:col-span-2">
-            <div>
+        <span className="text-xs text-muted-foreground">
+            {help}{' '}
+            {own && (
+                <button type="button" disabled={editor.restoring} onClick={() => editor.restore(field)} className="font-semibold text-primary hover:underline disabled:opacity-60">
+                    {editor.restoreLabel}
+                </button>
+            )}
+        </span>
+    );
+}
+
+/** A number of an inherited setting. */
+export function SettingNumber<T extends object>({ editor, field, label, help, step = '1' }: FieldProps<T> & { step?: string }) {
+    return (
+        <Field
+            label={
+                <>
+                    {label}
+                    {editor.source(field)}
+                </>
+            }
+            htmlFor={field}
+            help={(help || editor.isOwn(field)) && <SettingHelp editor={editor} field={field} help={help} />}
+        >
+            <Input id={field} type="number" inputMode="decimal" min={0} step={step} value={String(editor.draft[field] ?? '')} disabled={!editor.canEdit} onChange={(e) => editor.set({ [field]: Number(e.target.value) } as Partial<T>)} />
+        </Field>
+    );
+}
+
+/** An on or off field of an inherited setting. */
+export function SettingToggle<T extends object>({ editor, field, label, help }: FieldProps<T>) {
+    return (
+        <div className="flex items-start justify-between gap-4 sm:col-span-2">
+            <div className="min-w-0">
                 <label htmlFor={field} className="text-sm font-medium text-foreground">
                     {label}
                     {editor.source(field)}
                 </label>
-                {help && <p className="text-xs text-muted-foreground">{help}</p>}
+                <div className="leading-snug">
+                    <SettingHelp editor={editor} field={field} help={help} />
+                </div>
             </div>
             <Switch id={field} checked={!!editor.draft[field]} disabled={!editor.canEdit} onChange={(on) => editor.set({ [field]: on } as Partial<T>)} />
         </div>

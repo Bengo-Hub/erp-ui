@@ -87,7 +87,10 @@ export function useInheritedSetting<T extends object>(path: string, scope: Setti
         /** Where the saved value of a field comes from. */
         isOwn: (field: keyof T & string) => query.data?.sources[field] === 'tenant',
         customised: !!query.data?.customised,
-        dirty: Object.keys(changes).length > 0,
+        /** How many fields differ from what is saved. */
+        changed: Object.keys(changes).length,
+        /** Forgets what was typed and not saved. */
+        discard: () => setTyped({}),
         save,
         reset,
         /** Takes one field back to the platform's value and keeps the others. */
