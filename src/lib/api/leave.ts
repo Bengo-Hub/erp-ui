@@ -40,6 +40,8 @@ export interface LeaveCategory {
     // erp-api field names (the canonical source).
     default_annual_days?: string | number;
     allow_carryover?: boolean;
+    /** 0 is no limit. */
+    max_carryover_days?: string | number;
     is_paid?: boolean;
     /** Always sent by erp-api; a switched-off type takes no new requests. */
     is_active?: boolean;

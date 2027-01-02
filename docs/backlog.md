@@ -20,6 +20,7 @@ Open:
 - Payroll Settings, Emails about pay: when the emails go out by themselves, for which papers, the signature and one text per kind of email with a preview. `/platform/hr` has the same card for the defaults.
 - Payroll Settings, Attendance & final pay: what a day of absence takes off the pay, also on `/platform/hr`.
 - A payroll run nobody was paid from can be deleted, if the API allows it (platform owner only). The month has to be typed first.
+- Leave Types shows how many unused days carry over and lets HR change it, and has the rule for people who join during a year: annual leave by month from the start date (default) or the full days at once. `/platform/hr` has the same card for the default. Rules: `erp/erp-api/docs/leave.md`.
 - Sending and approving in one step: an attendance correction, overtime and leave for somebody else read "Save and approve" for whoever may approve them, a new casual payment "Create and approve" or "Save only" (`lib/sending.ts`). A request about oneself always waits. A consultant voucher keeps its own approval step, because approving it sends the money.
 - An approved casual payment without a date reads "Not paid yet". The date, the phone number and the way of paying can change until it is paid.
 - The exit page sends the certificate of service and the final payslip, and shows what became of the last email.

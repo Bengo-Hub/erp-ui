@@ -48,10 +48,16 @@ export interface FinalPayRates {
     service_days_per_year: string;
 }
 
+/** What somebody who joins during the year gets of annual leave. */
+export interface LeaveDaysRules {
+    first_year: 'by_month' | 'full';
+}
+
 export const INHERITED_PATHS = {
     onboarding: '/hrm/checklists/onboarding',
     exit: '/hrm/checklists/exit',
     grievances: '/hrm/grievances/settings',
     finalPay: '/hrm/payroll-settings/final-pay',
-    attendance: '/hrm/attendance/settings/policy'
+    attendance: '/hrm/attendance/settings/policy',
+    leaveDays: '/hrm/leave/settings/days'
 } as const;
