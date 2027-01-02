@@ -186,7 +186,8 @@ approval permission; `my-signature-card.tsx` on the ESS home manages it.
 
 `[orgSlug]/layout.tsx` → `components/layout/org-shell.tsx` composes `AppSidebar`
 (data-driven menu, External-Services group, platform section), `AppTopbar`
-(outlet/tenant filters, theme toggle, subscription banner), `Breadcrumb`, and the global
+(outlet/tenant filters, theme toggle, subscription banner), `Breadcrumb` (rules in
+`lib/breadcrumbs.ts`; a section without a page of its own is plain text), and the global
 sonner toaster. Providers (`providers/*`): `QueryProvider`, `AuthProvider`,
 `BrandingProvider`, `ThemeProvider`.
 

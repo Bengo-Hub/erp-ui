@@ -32,7 +32,8 @@ interface ComboboxProps {
  * fixed positioning off the trigger's rect (flipping above when there is no room
  * below), so a card, dialog or scroll container can no longer clip it.
  * The only local logic is copying `id` onto the shared trigger button, because the
- * shared component has no `id` prop yet and field labels rely on it.
+ * shared component has no `id` prop yet and field labels rely on it. The trigger gets
+ * the height and corners of `Select`, so the two line up next to each other.
  */
 export function Combobox({ id, onChange, ...rest }: ComboboxProps) {
     const wrapRef = useRef<HTMLDivElement>(null);
@@ -45,7 +46,7 @@ export function Combobox({ id, onChange, ...rest }: ComboboxProps) {
     }, [id]);
 
     return (
-        <div ref={wrapRef} className="contents">
+        <div ref={wrapRef} className="contents [&_button[aria-haspopup]]:min-h-[39px] [&_button[aria-haspopup]]:rounded-lg [&_button[aria-haspopup]]:py-2 [&_button[aria-haspopup]]:shadow-sm">
             <SearchableCombobox {...rest} onChange={onChange} />
         </div>
     );
